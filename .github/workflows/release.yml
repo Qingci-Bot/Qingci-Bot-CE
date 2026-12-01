@@ -616,7 +616,7 @@ jobs:
       - name: Set up QEMU (for arm64 image layer)
         # 多架构镜像：arm64 层在 x64 runner 上靠 QEMU 构建（Dockerfile 只装
         # Python 依赖，纯 wheel 安装，模拟开销可接受）。
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
