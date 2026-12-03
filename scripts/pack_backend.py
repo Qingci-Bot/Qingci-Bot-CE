@@ -27,8 +27,22 @@ from pathlib import Path
 DEFAULT_SRC = Path("dist/qingci-bot-ce")
 DEFAULT_OUT = Path("dist/backend.zip")
 
+# 桌面端由 Electron 主进程通过本地渲染桥接复用自身 Chromium，
+# 默认跳过后端产物里的 Playwright 浏览器与 Node driver（可省约 400+ MB 未压缩体积）；
+# 服务端包（pack_linux_server.sh）直接从 dist/qingci-bot-ce 打包，不受此处影响。
+_BROWSER_EXCLUDE_PREFIXES = (
+    "ms-playwright/",
+    "_internal/playwright/driver/",
+)
 
-def pack(src: Path, out: Path) -> tuple[int, int]:
+
+def _should_exclude(rel_posix: str, include_browser: bool) -> bool:
+    if include_browser:
+        return False
+    return any(rel_posix.startswith(prefix) for prefix in _BROWSER_EXCLUDE_PREFIXES)
+
+
+def pack(src: Path, out: Path, *, include_browser: bool = False) -> tuple[int, int]:
     """返回 (文件数, 字节数)"""
     if not src.is_dir():
         raise SystemExit(f"[pack_backend] 源目录不存在：{src}")
@@ -38,13 +52,22 @@ def pack(src: Path, out: Path) -> tuple[int, int]:
         out.unlink()
 
     files = 0
+    skipped = 0
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as zf:
         for root, _dirs, names in os.walk(src):
             for name in names:
                 path = Path(root) / name
+                rel_posix = path.relative_to(src).as_posix()
+                if _should_exclude(rel_posix, include_browser):
+                    skipped += 1
+                    continue
                 # 归档内保持相对路径，解压后即为 onedir 的完整结构
-                zf.write(path, path.relative_to(src).as_posix())
+                zf.write(path, rel_posix)
                 files += 1
+    if skipped:
+        print(
+            f"[pack_backend] 已跳过 {skipped} 个 Playwright 浏览器/驱动文件（桌面端复用 Electron Chromium）"
+        )
     return files, out.stat().st_size
 
 
@@ -60,9 +83,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="把后端 onedir 打成单个 zip")
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument(
+        "--include-browser",
+        action="store_true",
+        help="保留 ms-playwright 与 playwright driver（默认跳过以复用 Electron Chromium）",
+    )
     args = ap.parse_args()
 
-    files, size = pack(args.src, args.out)
+    files, size = pack(args.src, args.out, include_browser=args.include_browser)
     print(f"[pack_backend] {args.src} → {args.out}")
     print(f"[pack_backend] {files} 个文件，{size / 1024 / 1024:.1f} MB")
     if files == 0:
