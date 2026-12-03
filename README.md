@@ -24,7 +24,7 @@
 
 - **LLM 统一接口**：基于 [litellm](https://github.com/BerriAI/litellm)，支持 7 大提供商（OpenAI / DeepSeek / Ollama / SiliconFlow / Claude / Gemini / 自定义），含流式响应、Function Calling、多模态；填好 API Key 后可一键拉取提供商可用模型列表
 
-- **内置「大肥鱼」人设**：内置聊天插件即「大肥鱼」，出厂自带一套温和爱开玩笑的 Q 版胖鱼人设；另可配置多组自定义人设（system\_prompt 集合），聊天中 `/persona` 命令随时切换（会话级覆盖），Web UI 可视化管理
+- **内置「大肥鱼」人设**：内置聊天插件即「大肥鱼」，出厂自带一只爱白饭、爱摸鱼、嘴贫会接梗的 Q 版蓝色鲸鱼娘人设；另可配置多组自定义人设（system\_prompt 集合），聊天中 `/persona` 命令随时切换（会话级覆盖），Web UI 可视化管理
 
 - **会话上下文管理**：按群聊/用户独立维护对话历史，内存 + 数据库双写持久化，按条数与 Token 双重裁剪（可选摘要压缩）；Web UI 按会话分组可视化查看 / 删除
 

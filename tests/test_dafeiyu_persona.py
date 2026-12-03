@@ -30,9 +30,10 @@ ROOT = Path(__file__).resolve().parent.parent
 VUE = ROOT / "web" / "src" / "views" / "ChatConfig.vue"
 EXAMPLE = ROOT / "config.example.yaml"
 
-# 大肥鱼的标志性设定（来自公开二创与媒体报道）。少任何一个都说明人设被改回
-# 通用助手了：白饭碗=算力的隐喻、鲸鱼娘外形、摸鱼、Token 见底示弱。
-SIGNATURE_TRAITS = ("白饭", "Token", "鲸", "摸鱼", "女仆")
+# 大肥鱼的标志性设定（来自公开二创、媒体报道与用户确认的口吻）。少任何一个
+# 都说明人设被改回通用助手了：白饭碗=算力的隐喻、鲸鱼娘外形、摸鱼、Token
+# 见底示弱；「嘴贫接梗」与「不复读」则防止模板化卖萌盖过真实对话。
+SIGNATURE_TRAITS = ("白饭", "Token", "鲸", "摸鱼", "女仆", "接梗", "复读")
 
 
 def _vue_prompt() -> str:
@@ -62,9 +63,17 @@ def test_prompt_keeps_signature_traits():
 
 
 def test_prompt_forbids_fabrication():
-    """卖萌不能牺牲准确性：人设里必须明确「不确定就说不确定」"""
+    """卖萌不能牺牲准确性：人设里必须明确「不知道/不确定就直说」"""
     assert "不编造" in DAFEIYU_PROMPT
+    assert "不知道" in DAFEIYU_PROMPT
     assert "不确定" in DAFEIYU_PROMPT
+
+
+def test_prompt_covers_conversation_boundaries():
+    """真人感、群聊分寸、隐私与示例句使用方式均有明确约束"""
+    for trait in ("口语化短句", "上下文", "不机械地自我介绍", "@你", "不连续刷屏", "隐私"):
+        assert trait in DAFEIYU_PROMPT, f"人设缺少对话约束：{trait}"
+    assert "禁止固定复读" in DAFEIYU_PROMPT
 
 
 def test_persona_name_and_prompt_wired():
