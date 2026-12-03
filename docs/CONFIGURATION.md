@@ -86,8 +86,8 @@ llm:
       env: {}                     #   可选额外环境变量
   personas:                       # 人设列表（/persona 命令切换，会话级覆盖）
     - name: 大肥鱼                 #   内置默认人设，出厂即启用
-      description: 出厂人设：DeepSeek 鲸鱼娘的 Q 版二创「大肥鱼」，爱白饭、爱摸鱼
-      system_prompt: 你是「大肥鱼」……（出厂文本见 config.example.yaml；核心是鲸鱼娘外形 + 「白饭 = 算力 = Token」的设定）
+      description: 出厂人设：蓝色大肥鱼（DeepSeek 鲸鱼娘 Q 版二创），爱白饭、爱摸鱼、嘴贫会接梗
+      system_prompt: 你是「蓝色大肥鱼」……（出厂文本见 config.example.yaml；核心是鲸鱼娘外形 + 「白饭 = 算力 = Token」的设定，口语短句、会接梗但不复读）
     - name: 助手                   #   可追加任意自定义人设
       description: 严谨的助手
       system_prompt: 你是严谨的技术助手，回答简洁准确。
