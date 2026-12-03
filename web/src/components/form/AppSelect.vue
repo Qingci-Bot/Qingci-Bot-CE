@@ -11,11 +11,12 @@
   macOS 上会跟随系统外观但与页面配色不一致，Linux 各发行版差异更大；展开面板
   的字号/行高也不受页面控制。这里用按钮 + 绝对定位面板，样式与页面完全一致。
 
-  可访问性：role="listbox"/"option"、键盘 ↑↓ 移动、Enter 选择、Esc 关闭、
-  点击外部关闭；打开时焦点留在触发器上（不抢焦点，避免滚动跳动）。
+  可访问性：触发器使用 combobox 语义，焦点始终留在触发器上，通过
+  aria-activedescendant 指向高亮项；支持 ↑↓ 移动、Enter/Space 选择、
+  Esc 关闭并归还焦点、Tab 正常离开、点击外部关闭。空选项安全无操作。
 -->
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 
 const props = defineProps({
   modelValue: { type: [String, Number, Boolean], default: '' },
@@ -23,13 +24,18 @@ const props = defineProps({
   options: { type: Array, default: () => [] },
   placeholder: { type: String, default: '请选择' },
   disabled: { type: Boolean, default: false },
+  ariaLabel: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const rootRef = ref(null);
+const triggerRef = ref(null);
 const open = ref(false);
 const hoverIndex = ref(-1);
+const instanceId = useId();
+const listboxId = `as-listbox-${instanceId}`;
+const optionId = (index) => `as-option-${instanceId}-${index}`;
 
 const normalized = computed(() =>
   props.options.map((opt) =>
@@ -44,23 +50,32 @@ const selectedLabel = computed(() => {
   return hit ? hit.label : '';
 });
 
+function close(restoreFocus = true) {
+  if (!open.value) return;
+  open.value = false;
+  // 点击外部或 Tab 离开时不抢焦点；Esc/选中/再次点击触发器时归还焦点
+  if (restoreFocus) nextTick(() => triggerRef.value?.focus());
+}
+
 function toggle() {
   if (props.disabled) return;
-  open.value = !open.value;
   if (open.value) {
-    // 打开时把高亮停在当前值上，键盘操作才有明确起点
-    const idx = normalized.value.findIndex((o) => o.value === props.modelValue);
-    hoverIndex.value = idx >= 0 ? idx : 0;
-    nextTick(() => rootRef.value?.querySelector('.as-panel')?.focus?.());
+    close();
+    return;
   }
+  open.value = true;
+  // 焦点留在触发器：键盘事件不会随焦点跑进面板而失效
+  const idx = normalized.value.findIndex((o) => o.value === props.modelValue);
+  hoverIndex.value = normalized.value.length ? (idx >= 0 ? idx : 0) : -1;
 }
 
 function pick(opt) {
+  if (!opt) return; // 空选项时 Enter/Space 不应访问 undefined
   if (opt.value !== props.modelValue) {
     emit('update:modelValue', opt.value);
     emit('change', opt.value);
   }
-  open.value = false;
+  close();
 }
 
 function move(step) {
@@ -86,13 +101,24 @@ function onTriggerKeydown(e) {
       pick(normalized.value[hoverIndex.value]);
     }
   } else if (e.key === 'Escape') {
-    open.value = false;
+    if (open.value) e.preventDefault();
+    close();
+  } else if (e.key === 'Tab') {
+    close(false); // 不归还焦点，让 Tab 按正常顺序离开
   }
 }
 
 function onDocClick(e) {
-  if (open.value && rootRef.value && !rootRef.value.contains(e.target)) open.value = false;
+  if (open.value && rootRef.value && !rootRef.value.contains(e.target)) close(false);
 }
+
+// 高亮变化时把目标滚入可视区；jsdom 没有布局，可选链调用即可
+watch(hoverIndex, async (index) => {
+  if (!open.value || index < 0) return;
+  await nextTick();
+  const option = document.getElementById(optionId(index));
+  option?.scrollIntoView?.({ block: 'nearest' });
+});
 
 // 值被外部改动（如切换预设回填）时，高亮跟随
 watch(
@@ -110,10 +136,15 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
 <template>
   <div ref="rootRef" class="app-select" :class="{ 'is-open': open, 'is-disabled': disabled }">
     <button
+      ref="triggerRef"
       type="button"
       class="as-trigger"
+      role="combobox"
       :disabled="disabled"
       :aria-expanded="open"
+      :aria-controls="listboxId"
+      :aria-activedescendant="open && hoverIndex >= 0 ? optionId(hoverIndex) : undefined"
+      :aria-label="ariaLabel || placeholder"
       aria-haspopup="listbox"
       @click="toggle"
       @keydown="onTriggerKeydown"
@@ -125,9 +156,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
     </button>
 
     <transition name="as-pop">
-      <ul v-if="open" class="as-panel" role="listbox" tabindex="-1">
+      <ul v-if="open" :id="listboxId" class="as-panel" role="listbox" tabindex="-1">
         <li
           v-for="(opt, i) in normalized"
+          :id="optionId(i)"
           :key="String(opt.value)"
           class="as-option"
           :class="{ 'is-selected': opt.value === modelValue, 'is-hover': i === hoverIndex }"
@@ -279,5 +311,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
 .as-pop-leave-to {
   opacity: 0;
   transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .as-caret,
+  .as-pop-enter-active,
+  .as-pop-leave-active {
+    transition: none;
+  }
 }
 </style>

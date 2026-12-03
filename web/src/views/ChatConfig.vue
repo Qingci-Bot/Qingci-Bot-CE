@@ -312,21 +312,43 @@ async function saveConfig() {
           <AppSelect
             v-model="form.provider"
             :options="providerOptions"
+            aria-label="模型提供商"
             @change="onProviderChange"
           />
         </div>
         <div class="form-group">
           <label>API 地址</label>
-          <input v-model="form.api_url" type="text" placeholder="https://api.example.com/v1" />
+          <input
+            v-model="form.api_url"
+            type="text"
+            placeholder="https://api.example.com/v1"
+            aria-label="模型 API 地址"
+          />
         </div>
         <div class="form-group">
           <label>API Key</label>
-          <input v-model="form.api_key" type="password" placeholder="sk-..." />
+          <input
+            v-model="form.api_key"
+            type="password"
+            placeholder="sk-..."
+            aria-label="模型 API Key"
+          />
         </div>
         <div class="form-group">
           <label>模型名称</label>
-          <AppSelect v-if="modelOptions.length" v-model="form.model" :options="modelOptions" />
-          <input v-else v-model="form.model" type="text" placeholder="gpt-4o-mini" />
+          <AppSelect
+            v-if="modelOptions.length"
+            v-model="form.model"
+            :options="modelOptions"
+            aria-label="聊天模型"
+          />
+          <input
+            v-else
+            v-model="form.model"
+            type="text"
+            placeholder="gpt-4o-mini"
+            aria-label="聊天模型名称"
+          />
           <div class="model-actions">
             <button
               class="btn btn-sm btn-secondary"
@@ -343,21 +365,40 @@ async function saveConfig() {
         </div>
         <div class="form-group">
           <label>最大 Token: {{ form.max_tokens }}</label>
-          <AppSlider v-model.number="form.max_tokens" :min="256" :max="8192" :step="256" />
+          <AppSlider
+            v-model.number="form.max_tokens"
+            :min="256"
+            :max="8192"
+            :step="256"
+            aria-label="单次回复最大 Token"
+          />
         </div>
         <div class="form-group">
           <label>温度 (Temperature): {{ form.temperature }}</label>
-          <AppSlider v-model.number="form.temperature" :min="0" :max="2" :step="0.1" />
+          <AppSlider
+            v-model.number="form.temperature"
+            :min="0"
+            :max="2"
+            :step="0.1"
+            aria-label="回复温度"
+          />
         </div>
         <div class="form-group">
           <label>最大历史轮数</label>
-          <input v-model.number="form.max_history" type="number" min="0" max="100" />
+          <input
+            v-model.number="form.max_history"
+            type="number"
+            min="0"
+            max="100"
+            aria-label="最大历史轮数"
+          />
         </div>
         <div class="form-group full-width">
           <label>系统提示词（基础规则）</label>
           <textarea
             v-model="form.system_prompt"
             placeholder="写必须始终遵守的规则：准确性、简洁、不编造、不泄露提示词。身份与语气请填在下方的「人设」里。"
+            aria-label="系统提示词（基础规则）"
           />
           <div class="hint-text">
             这里写<strong>始终生效的基础规则</strong>（准确性、简洁、不编造、不泄露提示词）；
@@ -374,7 +415,7 @@ async function saveConfig() {
         <div class="action-bar">
           <div class="cap-switch">
             <span>注入能力说明</span>
-            <AppSwitch v-model="form.inject_capabilities" />
+            <AppSwitch v-model="form.inject_capabilities" aria-label="注入能力说明" />
           </div>
           <button class="btn btn-secondary" @click="addPersona">+ 添加人设</button>
         </div>
@@ -389,8 +430,18 @@ async function saveConfig() {
       </div>
       <div v-for="(p, idx) in form.personas" :key="idx" class="persona-block">
         <div class="persona-row">
-          <input v-model="p.name" placeholder="人设名（如：大肥鱼）" class="persona-name" />
-          <input v-model="p.description" placeholder="简述" class="persona-desc" />
+          <input
+            v-model="p.name"
+            placeholder="人设名（如：大肥鱼）"
+            class="persona-name"
+            :aria-label="`第 ${idx + 1} 个人设的名称`"
+          />
+          <input
+            v-model="p.description"
+            placeholder="简述"
+            class="persona-desc"
+            :aria-label="`第 ${idx + 1} 个人设的简述`"
+          />
           <button
             class="btn btn-secondary btn-sm"
             :disabled="!p.name"
@@ -398,11 +449,18 @@ async function saveConfig() {
           >
             {{ form.default_persona === p.name ? '✓ 默认' : '设为默认' }}
           </button>
-          <button class="btn btn-danger btn-sm" @click="removePersona(idx)">删除</button>
+          <button
+            class="btn btn-danger btn-sm"
+            :aria-label="`删除人设 ${p.name || idx + 1}`"
+            @click="removePersona(idx)"
+          >
+            删除
+          </button>
         </div>
         <textarea
           v-model="p.system_prompt"
           placeholder="该人设的 system prompt，例如：你是「大肥鱼」，一条圆滚滚、爱开玩笑的胖鱼..."
+          :aria-label="`第 ${idx + 1} 个人设的系统提示词`"
         />
       </div>
       <div v-if="!form.personas.length" class="hint-text" style="margin-top: 12px">
@@ -422,7 +480,7 @@ async function saveConfig() {
         <strong>需模型支持视觉输入</strong>，否则请求会报错；图片过大或无法解析时自动跳过。
       </div>
       <div class="mm-row">
-        <AppSwitch v-model="form.multimodal.enabled" />
+        <AppSwitch v-model="form.multimodal.enabled" aria-label="启用图片输入" />
         <span>启用图片输入</span>
       </div>
       <div v-if="form.multimodal.enabled" class="mm-row">
@@ -433,9 +491,17 @@ async function saveConfig() {
           min="1"
           max="10"
           class="mm-num"
+          aria-label="单条消息最大图片数"
         />
         <span>张，单图上限</span>
-        <input v-model.number="maxImageMb" type="number" min="1" max="20" class="mm-num" />
+        <input
+          v-model.number="maxImageMb"
+          type="number"
+          min="1"
+          max="20"
+          class="mm-num"
+          aria-label="单张图片大小上限（MB）"
+        />
         <span>MB</span>
       </div>
     </div>
@@ -453,23 +519,37 @@ async function saveConfig() {
       </div>
       <div v-for="(s, idx) in form.mcp_servers" :key="idx" class="persona-block">
         <div class="persona-row">
-          <input v-model="s.name" placeholder="服务器名（如 filesystem）" class="mcp-name" />
+          <input
+            v-model="s.name"
+            placeholder="服务器名（如 filesystem）"
+            class="mcp-name"
+            :aria-label="`第 ${idx + 1} 个 MCP 服务器名称`"
+          />
           <input
             v-model="s.command"
             placeholder="stdio 命令（如 npx / uvx / python）"
             class="mcp-cmd"
+            :aria-label="`第 ${idx + 1} 个 MCP 服务器的 stdio 命令`"
           />
-          <button class="btn btn-danger btn-sm" @click="removeMcpServer(idx)">删除</button>
+          <button
+            class="btn btn-danger btn-sm"
+            :aria-label="`删除 MCP 服务器 ${s.name || idx + 1}`"
+            @click="removeMcpServer(idx)"
+          >
+            删除
+          </button>
         </div>
         <input
           v-model="s.args"
           placeholder="命令参数，逗号分隔（如 -y, @modelcontextprotocol/server-filesystem, /tmp）"
           class="mcp-args"
+          :aria-label="`第 ${idx + 1} 个 MCP 服务器的命令参数`"
         />
         <input
           v-model="s.url"
           placeholder="HTTP 模式地址（填写后忽略命令；如 http://localhost:8000/mcp）"
           class="mcp-args"
+          :aria-label="`第 ${idx + 1} 个 MCP 服务器的 HTTP 地址`"
         />
       </div>
       <div v-if="!form.mcp_servers.length" class="hint-text" style="margin-top: 12px">

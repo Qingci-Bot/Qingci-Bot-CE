@@ -122,7 +122,7 @@ onUnmounted(() => {
         <div class="runlog-actions">
           <label class="level-filter">
             级别
-            <AppSelect v-model="levelFilter" :options="LEVELS" />
+            <AppSelect v-model="levelFilter" :options="LEVELS" aria-label="日志级别筛选" />
           </label>
           <button class="btn btn-secondary btn-sm" @click="toggleAutoScroll">
             {{ autoScroll ? '自动滚动：开' : '自动滚动：关' }}

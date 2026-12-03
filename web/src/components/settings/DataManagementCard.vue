@@ -210,6 +210,7 @@ async function exportCsv() {
         ref="restoreFile"
         type="file"
         accept=".db"
+        aria-label="选择数据库备份文件"
         class="file-input-hidden"
         :disabled="restoreLoading"
         @change="onRestorePick"

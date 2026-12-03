@@ -20,12 +20,15 @@ const props = defineProps({
   max: { type: Number, default: 100 },
   step: { type: Number, default: 1 },
   disabled: { type: Boolean, default: false },
+  ariaLabel: { type: String, default: '滑杆' },
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const trackRef = ref(null);
 const dragging = ref(false);
+let activePointerId = null;
+const stepSize = computed(() => (Number.isFinite(props.step) && props.step > 0 ? props.step : 1));
 
 const pct = computed(() => {
   const span = props.max - props.min;
@@ -34,7 +37,7 @@ const pct = computed(() => {
 });
 
 function clampToStep(raw) {
-  const stepped = Math.round((raw - props.min) / props.step) * props.step + props.min;
+  const stepped = Math.round((raw - props.min) / stepSize.value) * stepSize.value + props.min;
   const bounded = Math.min(props.max, Math.max(props.min, stepped));
   // 消掉浮点累加误差（0.1 步长时容易出现 0.30000000000000004）
   return Number(bounded.toFixed(6));
@@ -55,31 +58,58 @@ function apply(value, final = false) {
 }
 
 function onPointerDown(e) {
-  if (props.disabled) return;
+  if (props.disabled || dragging.value) return;
+  e.preventDefault();
   dragging.value = true;
+  activePointerId = e.pointerId;
+  // 指针捕获：手指/鼠标移出轨道后仍能连续收到移动与结束事件
+  try {
+    trackRef.value?.setPointerCapture?.(e.pointerId);
+  } catch {
+    // 测试环境或不支持捕获的浏览器回退到 window 监听
+  }
   apply(valueFromEvent(e), false);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
 }
 
 function onPointerMove(e) {
-  if (!dragging.value) return;
+  if (!dragging.value || e.pointerId !== activePointerId) return;
   apply(valueFromEvent(e), false);
 }
 
-function onPointerUp(e) {
+function stopPointerSession(e, final) {
+  if (!dragging.value || e.pointerId !== activePointerId) return;
+  if (final) apply(valueFromEvent(e), true);
   dragging.value = false;
+  activePointerId = null;
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerUp);
-  apply(valueFromEvent(e), true);
+  window.removeEventListener('pointercancel', onPointerCancel);
+  try {
+    trackRef.value?.releasePointerCapture?.(e.pointerId);
+  } catch {
+    // 指针可能已被系统释放
+  }
+}
+
+function onPointerUp(e) {
+  stopPointerSession(e, true);
+}
+
+function onPointerCancel(e) {
+  // 系统手势/触摸中断：只结束会话，不再提交一次最终值
+  stopPointerSession(e, false);
 }
 
 function onKeydown(e) {
+  if (props.disabled) return;
   const keys = {
-    ArrowLeft: -props.step,
-    ArrowDown: -props.step,
-    ArrowRight: props.step,
-    ArrowUp: props.step,
+    ArrowLeft: -stepSize.value,
+    ArrowDown: -stepSize.value,
+    ArrowRight: stepSize.value,
+    ArrowUp: stepSize.value,
   };
   if (e.key in keys) {
     e.preventDefault();
@@ -96,6 +126,7 @@ function onKeydown(e) {
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerUp);
+  window.removeEventListener('pointercancel', onPointerCancel);
 });
 </script>
 
@@ -105,12 +136,15 @@ onBeforeUnmount(() => {
     class="app-slider"
     :class="{ 'is-disabled': disabled, 'is-dragging': dragging }"
     role="slider"
-    tabindex="0"
+    :tabindex="disabled ? -1 : 0"
     :aria-valuemin="min"
     :aria-valuemax="max"
     :aria-valuenow="modelValue"
+    :aria-label="ariaLabel"
     :aria-disabled="disabled"
     @pointerdown="onPointerDown"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerCancel"
     @keydown="onKeydown"
   >
     <div class="as-rail">
@@ -129,6 +163,16 @@ onBeforeUnmount(() => {
   cursor: pointer;
   touch-action: none;
   outline: none;
+}
+
+.app-slider::before {
+  content: '';
+  position: absolute;
+  inset: -11px 0; /* 视觉高度 22px，透明触摸命中区扩至 44px */
+}
+
+.app-slider.is-disabled::before {
+  display: none;
 }
 
 .as-rail {
@@ -167,5 +211,11 @@ onBeforeUnmount(() => {
 .app-slider.is-disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .as-thumb {
+    transition: none;
+  }
 }
 </style>

@@ -225,23 +225,47 @@ async function saveConfigJson() {
       <div class="form-grid">
         <div class="form-group">
           <label>Bot 名称</label>
-          <input v-model="form.bot.name" type="text" placeholder="Qingci-Bot CE" />
+          <input
+            v-model="form.bot.name"
+            type="text"
+            placeholder="Qingci-Bot CE"
+            aria-label="Bot 名称"
+          />
         </div>
         <div class="form-group">
           <label>触发模式</label>
-          <AppSelect v-model="form.bot.trigger_mode" :options="TRIGGER_MODES" />
+          <AppSelect
+            v-model="form.bot.trigger_mode"
+            :options="TRIGGER_MODES"
+            aria-label="聊天触发模式"
+          />
         </div>
         <div class="form-group">
           <label>触发关键词（逗号分隔）</label>
-          <input v-model="form.bot.trigger_keywords" type="text" placeholder="/bot, /ai" />
+          <input
+            v-model="form.bot.trigger_keywords"
+            type="text"
+            placeholder="/bot, /ai"
+            aria-label="触发关键词（逗号分隔）"
+          />
         </div>
         <div class="form-group">
           <label>超级管理员 ID（唯一，拥有全部权限）</label>
-          <input v-model="form.bot.super_admin" type="text" placeholder="user_001" />
+          <input
+            v-model="form.bot.super_admin"
+            type="text"
+            placeholder="user_001"
+            aria-label="超级管理员 ID"
+          />
         </div>
         <div class="form-group">
           <label>普通管理员 ID（逗号分隔，可多个）</label>
-          <input v-model="form.bot.admin_users" type="text" placeholder="user_001, user_002" />
+          <input
+            v-model="form.bot.admin_users"
+            type="text"
+            placeholder="user_001, user_002"
+            aria-label="普通管理员 ID（逗号分隔）"
+          />
         </div>
         <div class="form-group">
           <label>群组黑名单（逗号分隔）</label>
@@ -249,11 +273,17 @@ async function saveConfigJson() {
             v-model="form.bot.group_blacklist"
             type="text"
             placeholder="group_001, group_002"
+            aria-label="群组黑名单（逗号分隔）"
           />
         </div>
         <div class="form-group">
           <label>用户黑名单（逗号分隔）</label>
-          <input v-model="form.bot.user_blacklist" type="text" placeholder="user_003" />
+          <input
+            v-model="form.bot.user_blacklist"
+            type="text"
+            placeholder="user_003"
+            aria-label="用户黑名单（逗号分隔）"
+          />
         </div>
       </div>
     </div>
@@ -263,7 +293,7 @@ async function saveConfigJson() {
         <div class="card-title">日志</div>
       </div>
       <div class="switch-row">
-        <AppSwitch v-model="runLogEnabled" />
+        <AppSwitch v-model="runLogEnabled" aria-label="启用运行日志" />
         <span class="text-muted" style="font-size: 13px">
           {{ runLogEnabled ? '已启用' : '已停用' }}
         </span>
@@ -284,7 +314,7 @@ async function saveConfigJson() {
           <div class="form-group grow">
             <label>OneBot（反向 WebSocket）</label>
             <div class="switch-row">
-              <AppSwitch v-model="form.onebot.enabled" />
+              <AppSwitch v-model="form.onebot.enabled" aria-label="启用 OneBot 平台" />
               <span class="text-muted" style="font-size: 13px">
                 {{ form.onebot.enabled ? '已启用' : '已停用' }}
               </span>
@@ -295,15 +325,30 @@ async function saveConfigJson() {
       <div class="form-grid">
         <div class="form-group">
           <label>监听地址</label>
-          <input v-model="form.onebot.host" type="text" placeholder="127.0.0.1" />
+          <input
+            v-model="form.onebot.host"
+            type="text"
+            placeholder="127.0.0.1"
+            aria-label="OneBot 监听地址"
+          />
         </div>
         <div class="form-group">
           <label>监听端口</label>
-          <input v-model.number="form.onebot.port" type="number" placeholder="3001" />
+          <input
+            v-model.number="form.onebot.port"
+            type="number"
+            placeholder="3001"
+            aria-label="OneBot 监听端口"
+          />
         </div>
         <div class="form-group">
           <label>Access Token（可选）</label>
-          <input v-model="form.onebot.access_token" type="password" placeholder="留空表示不校验" />
+          <input
+            v-model="form.onebot.access_token"
+            type="password"
+            placeholder="留空表示不校验"
+            aria-label="OneBot Access Token"
+          />
         </div>
       </div>
       <div class="hint-text" style="margin-top: 16px">
@@ -323,7 +368,10 @@ async function saveConfigJson() {
           <div class="form-group grow">
             <label>Telegram（Bot API 长轮询）</label>
             <div class="switch-row">
-              <AppSwitch v-model="form.platforms.telegram.enabled" />
+              <AppSwitch
+                v-model="form.platforms.telegram.enabled"
+                aria-label="启用 Telegram 平台"
+              />
               <span class="text-muted" style="font-size: 13px">
                 {{ form.platforms.telegram.enabled ? '已启用' : '已停用' }}
               </span>
@@ -337,6 +385,7 @@ async function saveConfigJson() {
               v-model="form.platforms.telegram.token"
               :type="showTelegramToken ? 'text' : 'password'"
               placeholder="123456:ABC-DEF...（@BotFather 获取）"
+              aria-label="Telegram Bot Token"
             />
           </div>
           <div class="form-group">
@@ -347,6 +396,7 @@ async function saveConfigJson() {
               min="0.5"
               step="0.5"
               placeholder="1.0"
+              aria-label="Telegram 轮询间隔（秒）"
             />
           </div>
         </div>
@@ -372,7 +422,7 @@ async function saveConfigJson() {
           <div class="form-group grow">
             <label>QQ 官方机器人（开放平台 Bot API v2）</label>
             <div class="switch-row">
-              <AppSwitch v-model="form.platforms.qq.enabled" />
+              <AppSwitch v-model="form.platforms.qq.enabled" aria-label="启用 QQ 官方机器人" />
               <span class="text-muted" style="font-size: 13px">
                 {{ form.platforms.qq.enabled ? '已启用' : '已停用' }}
               </span>
@@ -386,6 +436,7 @@ async function saveConfigJson() {
               v-model="form.platforms.qq.app_id"
               type="text"
               placeholder="开放平台「开发管理」页获取"
+              aria-label="QQ 机器人 AppID"
             />
           </div>
           <div class="form-group">
@@ -394,11 +445,12 @@ async function saveConfigJson() {
               v-model="form.platforms.qq.app_secret"
               :type="showQqSecret ? 'text' : 'password'"
               placeholder="仅显示一次，请妥善保存"
+              aria-label="QQ 机器人 AppSecret"
             />
           </div>
           <div class="form-group">
             <label>沙箱环境</label>
-            <AppSwitch v-model="form.platforms.qq.sandbox" />
+            <AppSwitch v-model="form.platforms.qq.sandbox" aria-label="QQ 沙箱环境" />
           </div>
         </div>
         <div class="form-group" style="margin-top: 8px">
@@ -427,7 +479,10 @@ async function saveConfigJson() {
           <div class="form-group grow">
             <label>OneBot 12（原生反向 WebSocket）</label>
             <div class="switch-row">
-              <AppSwitch v-model="form.platforms.onebot12.enabled" />
+              <AppSwitch
+                v-model="form.platforms.onebot12.enabled"
+                aria-label="启用 OneBot 12 平台"
+              />
               <span class="text-muted" style="font-size: 13px">
                 {{ form.platforms.onebot12.enabled ? '已启用' : '已停用' }}
               </span>
@@ -438,11 +493,21 @@ async function saveConfigJson() {
       <div class="form-grid">
         <div class="form-group">
           <label>监听地址</label>
-          <input v-model="form.platforms.onebot12.host" type="text" placeholder="127.0.0.1" />
+          <input
+            v-model="form.platforms.onebot12.host"
+            type="text"
+            placeholder="127.0.0.1"
+            aria-label="OneBot 12 监听地址"
+          />
         </div>
         <div class="form-group">
           <label>监听端口</label>
-          <input v-model.number="form.platforms.onebot12.port" type="number" placeholder="3002" />
+          <input
+            v-model.number="form.platforms.onebot12.port"
+            type="number"
+            placeholder="3002"
+            aria-label="OneBot 12 监听端口"
+          />
         </div>
         <div class="form-group">
           <label>Access Token（可选）</label>
@@ -450,6 +515,7 @@ async function saveConfigJson() {
             v-model="form.platforms.onebot12.access_token"
             type="password"
             placeholder="留空表示不校验"
+            aria-label="OneBot 12 Access Token"
           />
         </div>
       </div>
@@ -474,6 +540,7 @@ async function saveConfigJson() {
               v-model="form.api_key"
               :type="showServerKey ? 'text' : 'password'"
               placeholder="留空则不启用鉴权"
+              aria-label="服务端 API Key"
             />
             <button class="btn btn-secondary btn-sm" @click="showServerKey = !showServerKey">
               {{ showServerKey ? '隐藏' : '显示' }}
@@ -493,6 +560,7 @@ async function saveConfigJson() {
               v-model="apiKeyInput"
               :type="showLocalKey ? 'text' : 'password'"
               placeholder="填写服务端配置的 API Key"
+              aria-label="浏览器 API Key"
             />
             <button class="btn btn-secondary btn-sm" @click="showLocalKey = !showLocalKey">
               {{ showLocalKey ? '隐藏' : '显示' }}
@@ -525,6 +593,7 @@ async function saveConfigJson() {
         class="json-editor"
         spellcheck="false"
         placeholder="点击「加载当前配置」填充"
+        aria-label="完整配置 JSON 编辑器"
       />
     </div>
 

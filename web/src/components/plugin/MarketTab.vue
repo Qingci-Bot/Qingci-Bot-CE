@@ -219,6 +219,7 @@ function openHomepage(url) {
           type="text"
           class="market-search"
           placeholder="搜索插件名 / 描述 / 标签…"
+          aria-label="搜索插件市场"
         />
         <button
           class="btn btn-secondary btn-sm"
@@ -254,6 +255,7 @@ function openHomepage(url) {
           type="text"
           class="market-search"
           placeholder="输入新版市场源地址（git 仓库或 HTTP 索引）"
+          aria-label="插件市场源地址"
           @keyup.enter="marketApplySource"
         />
         <button class="btn btn-primary btn-sm" :disabled="sourceSaving" @click="marketApplySource">

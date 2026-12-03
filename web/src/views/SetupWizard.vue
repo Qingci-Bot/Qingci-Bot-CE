@@ -202,6 +202,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
             type="password"
             class="form-input"
             placeholder="sk-..."
+            aria-label="模型 API Key"
             autocomplete="off"
           />
         </div>
@@ -215,6 +216,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
             type="text"
             class="form-input"
             :placeholder="provider === 'deepseek' ? 'https://api.deepseek.com/v1' : ''"
+            aria-label="模型 API 地址（可选）"
           />
         </div>
 
@@ -227,6 +229,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
             type="text"
             class="form-input"
             :placeholder="provider === 'deepseek' ? 'deepseek-chat' : ''"
+            aria-label="模型名称（可选）"
           />
         </div>
 
@@ -259,7 +262,13 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
           <label class="form-label"
             >超级管理员 ID <span class="optional">（可选，拥有全部权限）</span></label
           >
-          <input v-model="adminId" type="text" class="form-input" placeholder="例如：10001" />
+          <input
+            v-model="adminId"
+            type="text"
+            class="form-input"
+            placeholder="例如：10001"
+            aria-label="超级管理员 ID（可选）"
+          />
         </div>
 
         <div class="form-group">
@@ -267,7 +276,13 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
             >OneBot 端口
             <span class="optional">（协议端连接 ws://127.0.0.1:此端口/ws）</span></label
           >
-          <input v-model="onebotPort" type="text" class="form-input" placeholder="3001" />
+          <input
+            v-model="onebotPort"
+            type="text"
+            class="form-input"
+            placeholder="3001"
+            aria-label="OneBot 监听端口"
+          />
         </div>
 
         <div class="summary-card">

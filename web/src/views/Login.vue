@@ -55,6 +55,7 @@ async function doLogin() {
             v-model="apiKey"
             type="password"
             placeholder="请输入服务端配置的 API Key"
+            aria-label="登录 API Key"
             autofocus
           />
         </div>

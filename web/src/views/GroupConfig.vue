@@ -141,6 +141,7 @@ async function removeGroup(group) {
                 v-model="newGroupId"
                 type="text"
                 placeholder="输入群组 ID 添加"
+                aria-label="要添加的群组 ID"
                 @keyup.enter="addGroup"
               />
             </div>
@@ -185,6 +186,7 @@ async function removeGroup(group) {
               <AppSwitch
                 :model-value="group.enabled"
                 :disabled="savingId === group.group_id"
+                :aria-label="`启用群 ${group.group_id} 的聊天功能`"
                 @change="onEnabledChange(group, $event)"
               />
             </td>
@@ -194,6 +196,7 @@ async function removeGroup(group) {
                 class="inline-select"
                 :disabled="savingId === group.group_id"
                 :options="triggerOptions"
+                :aria-label="`群 ${group.group_id} 的触发模式`"
                 @change="onTriggerChange(group)"
               />
             </td>

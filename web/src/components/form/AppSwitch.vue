@@ -15,6 +15,7 @@
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
+  ariaLabel: { type: String, default: '开关' },
   // 小尺寸用于表格/紧凑行内
   size: { type: String, default: 'md' }, // md | sm
 });
@@ -36,6 +37,7 @@ function toggle() {
     :class="[`is-${size}`, { 'is-on': modelValue, 'is-disabled': disabled }]"
     role="switch"
     :aria-checked="modelValue"
+    :aria-label="ariaLabel"
     :disabled="disabled"
     @click="toggle"
   >
@@ -66,6 +68,16 @@ function toggle() {
   --w: 34px;
   --h: 20px;
   --pad: 2px;
+}
+
+.app-switch::before {
+  content: '';
+  position: absolute;
+  inset: -10px -5px; /* 视觉不变，透明命中区至少 44px 高 */
+}
+
+.app-switch.is-disabled::before {
+  display: none;
 }
 
 .app-switch:hover:not(.is-disabled) {
@@ -103,5 +115,12 @@ function toggle() {
 .app-switch.is-disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-switch,
+  .as-knob {
+    transition: none;
+  }
 }
 </style>

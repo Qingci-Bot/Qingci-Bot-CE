@@ -245,7 +245,12 @@ function switchTab(tab) {
         <div class="input-group">
           <div class="form-group grow">
             <label>Python 模块路径</label>
-            <input v-model="modulePath" type="text" placeholder="例如：plugins.my_plugin" />
+            <input
+              v-model="modulePath"
+              type="text"
+              placeholder="例如：plugins.my_plugin"
+              aria-label="外部插件 Python 模块路径"
+            />
           </div>
           <button class="btn btn-primary" :disabled="loading === '__load__'" @click="loadExternal">
             <span>＋</span> 加载
@@ -349,6 +354,7 @@ function switchTab(tab) {
               <AppSwitch
                 :model-value="plugin.enabled"
                 :disabled="loading === plugin.name"
+                :aria-label="`${plugin.enabled ? '禁用' : '启用'}插件 ${plugin.name}`"
                 :title="plugin.enabled ? '点击禁用' : '点击启用'"
                 @change="toggleEnabled(plugin)"
               />

@@ -145,6 +145,7 @@ const permissionLabel = (p) => {
                 :value="cmd.priority"
                 min="0"
                 max="100"
+                :aria-label="`命令 ${cmd.command} 的优先级`"
                 @change="updatePriority(cmd, $event.target.value)"
               />
             </td>
@@ -158,6 +159,7 @@ const permissionLabel = (p) => {
                 class="btn btn-sm"
                 :class="cmd.disabled ? 'btn-success' : 'btn-warning'"
                 :disabled="commandLoading === `${cmd.plugin}/${cmd.command}`"
+                :aria-label="`${cmd.disabled ? '启用' : '禁用'}命令 ${cmd.command}`"
                 @click="toggleCommand(cmd)"
               >
                 {{ cmd.disabled ? '启用' : '禁用' }}
