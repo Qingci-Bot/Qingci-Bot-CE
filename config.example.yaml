@@ -119,6 +119,7 @@ render:                       # HTML → 图片渲染服务（可选能力，签
   default_width: 800         # 默认渲染宽度（调用方未指定时）
   default_height: 600        # 默认渲染高度
   device_scale_factor: 1.0   # 输出清晰度倍率（如 2.0 对应 2x 高清）
+  idle_timeout: 300.0        # 浏览器空闲自动关闭时间（秒，0 表示常驻不自动关闭）
 rag:
   enabled: false
   mode: keyword               # keyword / vector
