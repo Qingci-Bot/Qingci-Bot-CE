@@ -13,32 +13,126 @@
  *     抽屉内容（slot）
  *   </Drawer>
  *
- * Props:
- *   - open: 是否显示
- *   - icon: 标题图标字符
- *   - title: 标题文本
- *   - bodyClass: 追加到 body 容器的额外 class（如滚动/内边距变体）
+ * 交互契约：role=dialog + aria-modal；打开时锁定背景滚动并把焦点移入，
+ * Tab/Shift+Tab 在内部循环，Esc 关闭，关闭后焦点归还之前的触发元素。
  */
-defineProps({
+import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+
+const props = defineProps({
   open: { type: Boolean, default: false },
   icon: { type: String, default: '◇' },
   title: { type: String, default: '' },
   bodyClass: { type: String, default: '' },
 });
 const emit = defineEmits(['close']);
+
+const panelRef = ref(null);
+const titleId = `drawer-title-${useId()}`;
+let previousFocus = null;
+let previousBodyOverflow = '';
+let backgroundLocked = false;
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function lockBackground() {
+  if (backgroundLocked) return;
+  previousFocus = document.activeElement;
+  previousBodyOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
+  backgroundLocked = true;
+}
+
+function unlockBackground() {
+  if (!backgroundLocked) return;
+  document.body.style.overflow = previousBodyOverflow;
+  backgroundLocked = false;
+  const target = previousFocus;
+  previousFocus = null;
+  // 仅在原元素仍留在文档中时归还，避免触发器已卸载导致异常
+  if (target?.isConnected) nextTick(() => target.focus?.());
+}
+
+function onDocumentKeydown(e) {
+  if (!props.open || !panelRef.value) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    emit('close');
+    return;
+  }
+  if (e.key !== 'Tab') return;
+
+  const panel = panelRef.value;
+  const focusable = [...panel.querySelectorAll(FOCUSABLE)].filter(
+    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true',
+  );
+  if (!focusable.length) {
+    e.preventDefault();
+    panel.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || !panel.contains(active))) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (open) {
+      lockBackground();
+      await nextTick();
+      // 焦点先落在带标题的 dialog 容器，读屏能立即播报上下文
+      panelRef.value?.focus();
+    } else {
+      unlockBackground();
+    }
+  },
+  { immediate: true },
+);
+
+onMounted(() => document.addEventListener('keydown', onDocumentKeydown));
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onDocumentKeydown);
+  unlockBackground();
+});
 </script>
 
 <template>
   <Teleport to="body">
     <transition name="drawer">
       <div v-if="open" class="drawer-overlay" @click.self="emit('close')">
-        <div class="drawer-panel">
+        <div
+          ref="panelRef"
+          class="drawer-panel"
+          role="dialog"
+          aria-modal="true"
+          :aria-labelledby="title ? titleId : undefined"
+          :aria-label="title ? undefined : '对话框'"
+          tabindex="-1"
+        >
           <div class="drawer-header">
-            <div class="drawer-title">
-              <span>{{ icon }}</span>
+            <div :id="titleId" class="drawer-title">
+              <span aria-hidden="true">{{ icon }}</span>
               <span>{{ title }}</span>
             </div>
-            <button class="drawer-close" @click="emit('close')">✕</button>
+            <button
+              type="button"
+              class="drawer-close"
+              aria-label="关闭对话框"
+              @click="emit('close')"
+            >
+              ✕
+            </button>
           </div>
           <div class="drawer-body" :class="bodyClass">
             <slot />
@@ -66,6 +160,7 @@ const emit = defineEmits(['close']);
   display: flex;
   flex-direction: column;
   box-shadow: -4px 0 24px rgba(0, 0, 0, 0.4);
+  outline: none;
 }
 .drawer-header {
   display: flex;
@@ -84,6 +179,7 @@ const emit = defineEmits(['close']);
   color: var(--text-primary);
 }
 .drawer-close {
+  position: relative;
   width: 32px;
   height: 32px;
   border: 1px solid var(--border-color);
@@ -98,6 +194,12 @@ const emit = defineEmits(['close']);
   transition: all 0.2s;
   font-family: inherit;
 }
+.drawer-close::before {
+  content: '';
+  position: absolute;
+  inset: -6px; /* 视觉仍为 32px，透明命中区扩至 44px */
+}
+
 .drawer-close:hover {
   color: var(--text-primary);
   border-color: var(--border-active);
@@ -130,5 +232,15 @@ const emit = defineEmits(['close']);
 }
 .drawer-leave-to .drawer-panel {
   transform: translateX(100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-enter-active,
+  .drawer-leave-active,
+  .drawer-enter-active .drawer-panel,
+  .drawer-leave-active .drawer-panel,
+  .drawer-close {
+    transition: none;
+  }
 }
 </style>

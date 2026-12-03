@@ -177,6 +177,7 @@ function formatDate(ts) {
               v-model="keyword"
               type="text"
               placeholder="搜索关键词 / 用户 ID / 群组 ID"
+              aria-label="消息搜索关键词"
               @keyup.enter="search"
             />
           </div>
@@ -226,7 +227,12 @@ function formatDate(ts) {
           v-for="s in sessions"
           :key="s.session_key"
           class="session-item"
+          role="button"
+          tabindex="0"
+          :aria-label="`查看会话 ${s.session_key}`"
           @click="openSession(s.session_key)"
+          @keydown.enter.prevent="openSession(s.session_key)"
+          @keydown.space.prevent="openSession(s.session_key)"
         >
           <div class="session-main">
             <div class="session-title">
@@ -237,7 +243,11 @@ function formatDate(ts) {
               {{ s.session_key }} · 最后活跃 {{ formatDate(s.last_active) }}
             </div>
           </div>
-          <button class="btn btn-danger btn-sm" @click.stop="removeSession(s.session_key)">
+          <button
+            class="btn btn-danger btn-sm"
+            :aria-label="`删除会话 ${s.session_key}`"
+            @click.stop="removeSession(s.session_key)"
+          >
             删除
           </button>
         </div>

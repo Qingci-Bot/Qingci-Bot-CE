@@ -16,6 +16,7 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
   label: { type: String, default: '' },
+  ariaLabel: { type: String, default: '' },
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
@@ -35,6 +36,7 @@ function toggle() {
     :class="{ 'is-checked': modelValue, 'is-disabled': disabled }"
     role="checkbox"
     :aria-checked="modelValue"
+    :aria-label="ariaLabel || label || '勾选框'"
     :disabled="disabled"
     @click="toggle"
   >
@@ -50,6 +52,7 @@ function toggle() {
 
 <style scoped>
 .app-checkbox {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -61,6 +64,16 @@ function toggle() {
   font-family: inherit;
   cursor: pointer;
   text-align: left;
+}
+
+.app-checkbox::before {
+  content: '';
+  position: absolute;
+  inset: -14px -8px; /* 扩大触摸命中区，不改变视觉尺寸 */
+}
+
+.app-checkbox.is-disabled::before {
+  display: none;
 }
 
 .ac-box {
@@ -108,5 +121,11 @@ function toggle() {
 .is-disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-box {
+    transition: none;
+  }
 }
 </style>

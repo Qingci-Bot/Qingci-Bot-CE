@@ -251,9 +251,14 @@ function onRename(inst) {
             v-model="createName"
             type="text"
             placeholder="实例名（字母/数字/-/_）"
+            aria-label="新实例名称"
             @keyup.enter="doCreate"
           />
-          <AppSelect v-model="createPlatform" :options="platformOptions" />
+          <AppSelect
+            v-model="createPlatform"
+            :options="platformOptions"
+            aria-label="新实例主平台"
+          />
           <button class="btn btn-primary btn-sm" :disabled="!createName.trim()" @click="doCreate">
             创建
           </button>
@@ -264,6 +269,7 @@ function onRename(inst) {
             v-model="createDescription"
             type="text"
             placeholder="描述（可选）"
+            aria-label="新实例描述（可选）"
             @keyup.enter="doCreate"
           />
           <input
@@ -272,6 +278,7 @@ function onRename(inst) {
             min="1024"
             max="65535"
             placeholder="端口（可选，默认 8080 起自动分配）"
+            aria-label="新实例端口（可选）"
             @keyup.enter="doCreate"
           />
         </div>
@@ -333,14 +340,22 @@ function onRename(inst) {
               <button
                 class="btn btn-sm btn-success"
                 :disabled="inst.running"
+                :aria-label="`切换到实例 ${inst.name}`"
                 @click="onSwitch(inst)"
               >
                 切换
               </button>
-              <button class="btn btn-sm btn-secondary" @click="onRename(inst)">重命名</button>
+              <button
+                class="btn btn-sm btn-secondary"
+                :aria-label="`重命名实例 ${inst.name}`"
+                @click="onRename(inst)"
+              >
+                重命名
+              </button>
               <button
                 class="btn btn-sm btn-danger"
                 :disabled="inst.running"
+                :aria-label="`删除实例 ${inst.name}`"
                 @click="onDelete(inst)"
               >
                 删除

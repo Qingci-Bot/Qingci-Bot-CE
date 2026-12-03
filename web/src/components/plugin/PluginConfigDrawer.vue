@@ -163,13 +163,18 @@ async function save() {
           </span>
           <span v-if="field.description" class="config-desc">{{ field.description }}</span>
         </label>
-        <AppSwitch v-if="field.type === 'boolean'" v-model="values[field.key]" />
+        <AppSwitch
+          v-if="field.type === 'boolean'"
+          v-model="values[field.key]"
+          :aria-label="field.title || field.key"
+        />
         <textarea
           v-else-if="isComplexType(field)"
           class="config-input config-textarea"
           :value="complexText(field)"
           rows="4"
           spellcheck="false"
+          :aria-label="field.title || field.key"
           @change="onComplexChange(field, $event)"
         />
         <input
@@ -177,6 +182,7 @@ async function save() {
           v-model="values[field.key]"
           :type="inputType(field)"
           class="config-input"
+          :aria-label="field.title || field.key"
           :step="field.type === 'number' ? '0.1' : undefined"
         />
       </div>

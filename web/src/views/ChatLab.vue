@@ -158,6 +158,7 @@ function scrollDown() {
           v-model="input"
           type="text"
           placeholder="输入消息，Enter 发送（支持流式回复）"
+          aria-label="调试消息内容"
           :disabled="!wsConnected"
           @keyup.enter="send"
         />
