@@ -5,6 +5,22 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.0-rc7] - 2026-12-03（预发布：蓝色大肥鱼人设、UI 可访问性）
+
+出厂人设与自定义 UI 控件优化版本：蓝色大肥鱼的对话和群聊分寸更自然，键盘、触摸与读屏操作更可靠。自 rc6 升级无需改配置；已有实例的人设配置不会被自动覆盖，需要新版出厂人设时可在「人设管理 → 恢复出厂人设」后保存。
+
+### Changed
+
+- **优化「蓝色大肥鱼」出厂人设**：保留鲸鱼娘、白饭 = 算力 = Token 等标志性设定，补充嘴贫接梗、偶尔傲娇、口语短句、按上下文接话与不连续刷屏等约束；常用口吻仅作自然化用的示例，避免固定复读
+- **补全表单可访问名称**：自定义控件使用点和业务输入框增加明确标签，重复出现的启停、删除按钮包含操作对象；消息会话列表支持 Enter/Space 打开
+- **扩大触摸命中区域**：滑杆、开关、勾选框和抽屉关闭按钮的透明命中区扩大至约 44px，视觉尺寸保持不变；抽屉适配系统「减少动态效果」设置
+
+### Fixed
+
+- **AppSelect 键盘交互失效**：焦点不再错误移入下拉面板，改为留在 combobox 触发器并通过 `aria-activedescendant` 管理高亮；修复空选项按 Enter 的异常风险、长列表高亮移出视口，以及 Esc/Tab 的焦点行为
+- **Drawer 缺少模态对话框行为**：补齐 `role="dialog"`、`aria-modal` 和标题关联，支持 Esc 关闭、Tab/Shift+Tab 焦点循环、关闭后焦点归还与背景滚动锁定；组件卸载时同样清理状态
+- **AppSlider 触摸取消后残留拖动状态**：增加指针捕获与 `pointercancel` 清理，禁用后移出 Tab 顺序，并处理非法步长和浮点步进误差
+
 ## \[1.23.0-rc6] - 2026-11-26（预发布：业务逻辑审阅修复）
 
 业务逻辑全面审阅后的修复版本：2 个高优先级缺陷（keyword 触发模式失效、记忆命令横向越权）+ 若干并发/一致性与体验修复。自 rc5 升级无需改配置。
