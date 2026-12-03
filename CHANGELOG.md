@@ -5,6 +5,18 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.0-rc8] - 2026-12-03（预发布：桌面与渲染内存/体积瘦身）
+
+聚焦桌面端与 HTML 渲染的资源占用优化：消除 Playwright 启动即常驻内存、Electron 托盘挂机内存与桌面双 Chromium 体积冗余，并将首次解压移出主线程。自 rc7 升级无需改配置。
+
+### Changed
+
+- **Playwright 浏览器探测后释放与空闲自动回收**：`probe()` 验证可用后若无活跃渲染立即关闭浏览器，不再在启动阶段常驻吃内存；新增 `render.idle_timeout`（默认 `300.0` 秒，`0` 为常驻），渲染空闲超时后自动释放并在下次渲染时惰性重建
+- **Electron 关窗退到托盘时销毁渲染进程**：点击关闭窗口不再仅隐藏，而是销毁 `BrowserWindow` 释放 Chromium 渲染进程、Vue DOM 与后台 WebSocket 连接；从托盘、二次启动聚焦或 macOS Dock 唤起时自动重建窗口并加载 UI
+- **Electron 首次启动异步解压后端**：`backend.zip` 解压与非 Windows 平台的 Unix 权限位还原迁入 `worker_threads` 工作线程并在单次打开归档内完成，不再阻塞主线程与启动页动画，避免重复读入大归档
+- **桌面端复用 Electron 内置 Chromium 承接 HTML 渲染**：Electron 主进程启动仅监听 `127.0.0.1`、带随机 Bearer Token 的本地离屏渲染桥接服务，`HtmlRenderer` 在桌面模式下自动复用并在失败时回退本地 Playwright；桌面 `backend.zip` 默认跳过冗余的 `ms-playwright/` 与 `playwright/driver/`（节省约 400+ MB 未压缩体积，服务端包不受影响）
+- **PyInstaller 打包瘦身**：构建机存在 `uv` 时跳过冗余的 `pip` 整包收集；Linux 构建开启 `strip=True` 剥离 `.so` 扩展调试符号
+
 ## \[1.23.0-rc7] - 2026-12-03（预发布：蓝色大肥鱼人设、UI 可访问性）
 
 出厂人设与自定义 UI 控件优化版本：蓝色大肥鱼的对话和群聊分寸更自然，键盘、触摸与读屏操作更可靠。自 rc6 升级无需改配置；已有实例的人设配置不会被自动覆盖，需要新版出厂人设时可在「人设管理 → 恢复出厂人设」后保存。
