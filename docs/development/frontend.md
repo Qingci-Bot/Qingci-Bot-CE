@@ -1,6 +1,6 @@
 # 前端开发
 
-> Web UI 的开发命令、页面路由与目录结构。插件开发见 [PLUGIN_DEV.md](../PLUGIN_DEV.md)，前端编码约定见 [CODING_STANDARDS.md](./CODING_STANDARDS.md)。
+> Web UI 的开发命令、页面路由与目录结构。插件开发见 [PLUGIN_DEV.md](../plugin/README.md)，前端编码约定见 [CODING_STANDARDS.md](./coding-standards.md)。
 
 ```bash
 cd web

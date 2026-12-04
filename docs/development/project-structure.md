@@ -118,7 +118,7 @@ Qingci-Bot-CE/
 │       ├── composables/    # 组合式函数
 │       └── styles/         # 全局样式
 ├── desktop/                # Electron-Python 混合架构的桌面层
-│   ├── electron/           # Electron 桌面壳（main.js/preload.js/build），负责 spawn 后端、UI 加载、托盘/单实例/启动画面
+│   ├── electron/           # Electron 桌面壳（main.js / preload.js / extract_worker.js / render_server.js / build）
 │   ├── py/                 # Python 侧桌面辅助（single_instance.py 单实例互斥、relaunch.py CLI/headless 重启助手）
 │   └── assets/             # 应用图标（app-icon.ico，Python exe + Electron 共用）
 ├── plugins/                # 外部插件目录（运行时加载；实例模式下为 instances/<name>/plugins）
@@ -161,27 +161,25 @@ Qingci-Bot-CE/
 | 文件 | 唯一职责 | 不应放入 |
 |------|----------|----------|
 | `README.md` | 项目门面：简介、特性、快速开始、文档导航、合规声明、开发计划、许可概要 | 安装步骤细节、配置字段全表、命令参考 |
-| `docs/SETUP.md` | 环境要求、安装、启动与部署、命令行参数、管理命令、API 鉴权与监控 | 配置字段语义、架构设计、插件 API |
-| `docs/CONFIGURATION.md` | 协议端 / LLM 配置、完整 `config.yaml` 字段、环境变量、进阶开关 | 安装步骤、部署方式 |
-| `ARCHITECTURE.md` | 架构分层、进程模型、技术栈、核心模块 | 逐步操作（进 SETUP / DEPLOYMENT） |
-| `docs/DEPLOYMENT.md` | 向量检索初始化、PostgreSQL 迁移、协议端断连恢复 | 日常安装步骤 |
-| `docs/FRONTEND.md` | 前端命令、页面路由、`web/src` 结构 | 后端/插件 API |
-| `docs/API.md` | HTTP 端点与 WebSocket 清单、鉴权与错误约定 | 配置字段语义 |
-| `docs/PACKAGING.md` | PyInstaller / Electron 打包、发布流水线 | 开发环境搭建 |
-| `docs/TROUBLESHOOTING.md` | 按现象定位的故障排查 | 功能介绍 |
-| `CODE_OF_CONDUCT.md` | 社区行为准则、报告与处理 | 贡献流程（进 CONTRIBUTING） |
-| `PLUGIN_DEV.md` | 插件 API（Matcher / Rule / 钩子 / DI / 工具 / 测试） | 前端、打包、端点清单 |
+| `docs/README.md` | 文档中心总目录（按 `guide/`、`operations/`、`development/`、`plugin/`、`archive/` 索引） | 正文细节 |
+| `docs/guide/quick-start.md` | 环境要求、安装、启动、首次向导、命令行参数、管理命令、API 鉴权与监控 | 配置字段语义、架构设计、插件 API |
+| `docs/guide/platforms.md` | 四大消息平台（OneBot 11/12、Telegram、QQ 官方机器人）接入步骤与限制 | LLM 配置、部署细节 |
+| `docs/guide/configuration.md` | LLM、内置记忆插件、完整 `config.yaml` 字段、环境变量、进阶开关 | 安装步骤、平台接入教程 |
+| `docs/guide/troubleshooting.md` | 按现象定位的故障排查 | 功能介绍 |
+| `docs/operations/deployment.md` | 生产部署：向量检索初始化、PostgreSQL 迁移、协议端断连恢复 | 日常安装步骤 |
+| `docs/operations/packaging.md` | PyInstaller / Electron 打包、单 Chromium 桥接、发布流水线 | 开发环境搭建 |
+| `docs/development/architecture.md` | 架构分层、进程模型、AppScope、技术栈、核心模块 | 逐步操作（进 `guide/` / `operations/`） |
+| `docs/development/project-structure.md` | 目录职责、产物归属、分层依赖方向、文档职责分工 | 代码风格细则 |
+| `docs/development/coding-standards.md` | 类型 / 命名 / 分层 / Git 约定与质量门禁 | 目录职责（归本文档） |
+| `docs/development/api.md` | HTTP 端点与 WebSocket 清单、鉴权与错误约定 | 配置字段语义 |
+| `docs/development/frontend.md` | 前端命令、页面路由、`web/src` 结构 | 后端/插件 API |
+| `docs/plugin/*.md` | 插件开发专题（总览 / 匹配器与多平台 / 生命周期与 DI / 进阶扩展 / TestBot 测试） | 前端、打包、端点清单 |
 | `CONTRIBUTING.md` | 贡献流程、开发环境、质量门禁、本地构建与发版 | 面向使用者的安装说明 |
-| `docs/CODING_STANDARDS.md` | 类型 / 命名 / 分层 / Git 约定 | 目录职责（归本文档） |
-| `docs/PROJECT_STRUCTURE.md` | 目录职责、产物归属、分层依赖方向 | 代码风格细则 |
-| `SECURITY.md` | 支持版本、漏洞报告流程、安全实践 | 功能说明 |
-| `CHANGELOG.md` | 版本变更记录 | 使用说明 |
-| `LICENSE` / `NOTICE` | GPLv3 官方全文 / 附加条款与版权授权 | 任何项目说明（LICENSE 仅允许填 3 行占位符） |
+| `SECURITY.md` / `CODE_OF_CONDUCT.md` | 安全策略与漏洞报告 / 社区行为准则 | 功能说明、贡献流程 |
+| `CHANGELOG.md` / `docs/archive/changelog-history.md` | 近期版本变更（`1.22.0` 起）与历史版本归档（`1.21.0` 及以前） | 使用说明 |
+| `LICENSE` / `NOTICE` | GPLv3 官方全文 / 附加条款与版权授权 | 任何项目说明 |
 
-> **已补齐**：生产部署迁至 `docs/DEPLOYMENT.md`；前端 / API / 打包分别迁至
-> `docs/FRONTEND.md` / `docs/API.md` / `docs/PACKAGING.md`；新增 `docs/TROUBLESHOOTING.md`
-> 与 `CODE_OF_CONDUCT.md`。`PLUGIN_DEV.md` 现只保留插件开发主题。
-> 新增或移动文档后必须同步 `tests/test_docs.py` 的 `DOCS` 清单，否则代码块与链接检查会静默漏掉。
+> 新增、移动或归档文档后必须同步 `tests/test_docs.py` 的 `DOCS` 清单，否则代码块与相对链接检查会静默漏掉。
 
 **分层依赖方向（禁止反向）：**
 
@@ -217,4 +215,4 @@ Plugins-SDK（qingci_plugin_sdk）  ──(正式依赖)──▶  bot/plugin/pr
 | 测试文件 | `test_<被测模块>.py` | `test_plugin_manager.py` |
 | 前端目录 | 语义化子目录 | `views/`, `components/`, `stores/`, `composables/` |
 
-> 详细命名与编码约定见 [CODING_STANDARDS.md](CODING_STANDARDS.md)。
+> 详细命名与编码约定见 [CODING_STANDARDS.md](./coding-standards.md)。

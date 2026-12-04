@@ -1,7 +1,7 @@
 # 打包与发布
 
 > PyInstaller 后端 onedir、Electron 桌面壳（Windows EXE / Linux deb+rpm）与 GitHub Actions 发布流水线。
-> 构建前置的开发环境见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+> 构建前置的开发环境见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 
 使用 PyInstaller 将 Qingci-Bot CE 打包为 Windows 可执行程序（onedir 模式）。
@@ -76,14 +76,14 @@ dist\qingci-bot-ce\
 .\build-electron.bat
 ```
 
-- 产物（`dist\electron\`）：`qingci-bot-ce-<version>-windows-x64-setup.exe`（NSIS 安装向导，可选安装目录与数据目录）与 `qingci-bot-ce-<version>-windows-x64-portable.zip`（绿色解压版，无向导）；后端以单个 `backend.zip` 放在 `resources\`，Playwright Chromium 随其一并内置。命名由 `desktop/electron/package.json` 的 `nsis.artifactName` / `win.artifactName` 决定。
+- 产物（`dist\electron\`）：`qingci-bot-ce-<version>-windows-x64-setup.exe`（NSIS 安装向导，可选安装目录与数据目录）与 `qingci-bot-ce-<version>-windows-x64-portable.zip`（绿色解压版，无向导）；后端以单个 `backend.zip` 放在 `resources\`。`1.23.0-rc8` 起，桌面端通过 Electron 主进程本地离屏渲染桥接（`render_server.js`）直接复用内置 Chromium，`scripts/pack_backend.py` 默认跳过冗余的 `ms-playwright/` 与 `_internal/playwright/driver/`（节省约 400+ MB 未压缩体积；需保留时传 `--include-browser`）。命名由 `desktop/electron/package.json` 的 `nsis.artifactName` / `win.artifactName` 决定。
 
 ```powershell
 .\dist\electron\qingci-bot-ce-<version>-windows-x64-setup.exe      # 安装版
 # 绿色解压版：解压 zip 后运行其中的 Qingci-Bot CE.exe
 ```
 
-- **运行方式**：双击桌面 EXE（安装版或绿色解压版）即由 Electron 壳启动——先解析当前实例 → spawn 内嵌 Python 后端（`--backend`）→ 就绪后加载 Web UI；系统托盘、按 data-dir 的单实例锁与聚焦、启动画面、关闭驻留后台全部由壳承担。
+- **运行方式**：双击桌面 EXE（安装版或绿色解压版）即由 Electron 壳启动——先在 `worker_threads` 工作线程中异步解压后端（首次）→ 解析当前实例 → 启动本地 HTML 渲染桥接并 spawn 内嵌 Python 后端（`--backend`）→ 就绪后加载 Web UI；关闭窗口退到托盘时销毁渲染进程释放内存，点托盘或二次启动聚焦自动重建窗口。
 
 - **数据位置**：**数据不在安装目录内**。安装向导有一步「选择数据目录」（默认 `%LOCALAPPDATA%\Qingci-Bot CE\data`），选择结果记在注册表 `HKCU\Software\Qingci-Bot CE` 与 `%APPDATA%\Qingci-Bot CE\datadir.txt`；`instances\<name>\` 与后端解压产物 `backend\<版本>\` 都落在该目录下。绿色解压版没有向导，直接使用默认目录（存在 `datadir.txt` 时以它为准）。升级与卸载只清理安装目录，不会触碰数据；旧版本放在 EXE 旁 `instances/` 的数据首次启动会自动迁移。
 
@@ -315,7 +315,7 @@ arm64 产物的下限与 x64 相同：后端在 `ubuntu-22.04-arm` 上构建（g
 
 ## 自动发布（GitHub Actions）
 
-打 `vX.Y.Z` tag（或在 Actions 里手动触发 `workflow_dispatch`）即自动构建并上传分发包到同名 GitHub Release，同时构建并推送 Docker 镜像到 `ghcr.io/<repo>`——无需手动上传。流水线见 [`.github/workflows/release.yml`](../.github/workflows/release.yml)，各平台自动联编：
+打 `vX.Y.Z` tag（或在 Actions 里手动触发 `workflow_dispatch`）即自动构建并上传分发包到同名 GitHub Release，同时构建并推送 Docker 镜像到 `ghcr.io/<repo>`——无需手动上传。流水线见 [`.github/workflows/release.yml`](../../.github/workflows/release.yml)，各平台自动联编：
 - Windows 桌面（`qingci-bot-ce-<ver>-windows-x64-setup.exe` + `-portable.zip`，`build.bat` + `build-electron.bat`）
 - Linux deb / rpm 共 8 个产物：x86_64 与 arm64 各 4 个（`build-unix.sh` + `electron-builder --linux deb rpm` 出桌面版，`scripts/pack_linux_server.sh` 出服务端版；arm64 整条链跑在原生 `ubuntu-22.04-arm` 上）
 - macOS 共 2 个产物（仅 Apple Silicon）：`qingci-bot-ce-<ver>-macos-arm64.dmg` + `-arm64.zip`（`macos-15` 构建，electron-builder ad-hoc 签名，上传前过 `scripts/verify_macos_app.sh`）
@@ -324,4 +324,4 @@ arm64 产物的下限与 x64 相同：后端在 `ubuntu-22.04-arm` 上构建（g
 
 ### 预发布（rc）
 
-tag 版本号含 `rc`（如 `v1.23.0-rc1`）时，Release 自动标记 **Pre-release** 且不替换 Latest；包内元数据版本按 deb/rpm 预发布写法转成 `1.23.0~rc1`（排序在正式版之前，升级方向正确），文件名保持 `-rc1`（GitHub 会把资产名里的 `~` 改写成 `.`）。元数据校验同时接受两种写法。完整约定见 [CONTRIBUTING.md](../CONTRIBUTING.md#预发布rc与正式发布)。
+tag 版本号含 `rc`（如 `v1.23.0-rc1`）时，Release 自动标记 **Pre-release** 且不替换 Latest；包内元数据版本按 deb/rpm 预发布写法转成 `1.23.0~rc1`（排序在正式版之前，升级方向正确），文件名保持 `-rc1`（GitHub 会把资产名里的 `~` 改写成 `.`）。元数据校验同时接受两种写法。完整约定见 [CONTRIBUTING.md](../../CONTRIBUTING.md#预发布rc与正式发布)。

@@ -1,7 +1,7 @@
 # 生产环境部署
 
 > 面向生产运维：向量检索初始化、SQLite → PostgreSQL 迁移、协议端断连恢复。
-> 架构分层见 [ARCHITECTURE.md](../ARCHITECTURE.md)，日常安装与启动见 [SETUP.md](./SETUP.md)，配置项见 [CONFIGURATION.md](./CONFIGURATION.md)。
+> 架构分层见 [ARCHITECTURE.md](../development/architecture.md)，日常安装与启动见 [SETUP.md](../guide/quick-start.md)，配置项见 [CONFIGURATION.md](../guide/configuration.md)。
 
 
 ## 向量检索（RAG）初始化

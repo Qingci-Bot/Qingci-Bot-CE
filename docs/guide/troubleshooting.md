@@ -1,7 +1,7 @@
 # 故障排查
 
-> 按现象定位：先确认进程与接口，再看状态与日志。启动方式见 [SETUP.md](./SETUP.md)，
-> 配置字段见 [CONFIGURATION.md](./CONFIGURATION.md)，端点见 [API.md](./API.md)。
+> 按现象定位：先确认进程与接口，再看状态与日志。启动方式见 [SETUP.md](./quick-start.md)，
+> 配置字段见 [CONFIGURATION.md](./configuration.md)，端点见 [API.md](../development/api.md)。
 
 ## 先看这三处
 
@@ -22,7 +22,7 @@
 - QQ 官方机器人是 WebSocket 客户端，同样由本项目退避重连（带 `Resume` 补发）。连不上先按序排查：
   `app_id` / `app_secret` 是否正确（错误凭据在启动阶段就报「鉴权未通过」）→ 开放平台是否配置了**IP 白名单**
   （新增机器人默认开启，需填入部署机的公网出口 IP）→ 是否误开了 `sandbox: true`（沙箱只收沙箱环境配置的群/单聊）。
-- 断连期间 Web UI 与 API 仍可用，已加载插件与配置不变；恢复细节见 [DEPLOYMENT.md](./DEPLOYMENT.md#协议端断连恢复)。
+- 断连期间 Web UI 与 API 仍可用，已加载插件与配置不变；恢复细节见 [DEPLOYMENT.md](../operations/deployment.md#协议端断连恢复)。
 
 ## QQ 官方机器人
 
@@ -57,7 +57,7 @@
 
 - 环境变量只在**进程启动时**读取，修改后需重启；
 - 数据目录：安装版由向导选定；Linux 桌面版（deb/rpm）落在 `~/.local/share/Qingci-Bot CE`；服务端包固定在 `/var/lib/qingci-bot-ce-server`；容器用 `QINGCI_DATA_HOME` 指向可写位置；
-- 一键部署、CLI 参数与实例目录布局见 [SETUP.md](./SETUP.md)。
+- 一键部署、CLI 参数与实例目录布局见 [SETUP.md](./quick-start.md)。
 
 ## Linux 安装包
 
@@ -65,7 +65,7 @@
   `_internal/libstdc++.so.6` 由构建机（ubuntu-24.04）带入，要求 glibc ≥ 2.38，而 Ubuntu 22.04
   （2.35）/ Debian 12（2.36）达不到。**升级到 1.22.1 即可**（构建基线已降到 ubuntu-22.04）；
   无法升级时用 Docker 镜像或源码运行。背景见
-  [PACKAGING.md](PACKAGING.md#构建机的-glibc-决定运行时下限)。
+  [PACKAGING.md](../operations/packaging.md#构建机的-glibc-决定运行时下限)。
 - **从 1.21.0 升级装不上（文件冲突）**：1.21.0 的桌面包名是 `qingci-bot-ce-desktop`，1.22.0 起改为
   `qingci-bot-ce`，两者争用 `/opt/Qingci-Bot CE`。先 `sudo apt remove qingci-bot-ce-desktop`
   （或 `dnf remove`）再装新包，实例数据在 `~/.local/share/Qingci-Bot CE`，不受影响。
@@ -88,9 +88,9 @@
 | 现象 | 原因与处理 |
 | --- | --- |
 | 签到卡等 HTML 渲染不生效 | `playwright` 或 Chromium 缺失时渲染能力自动降级、不影响启动。源码运行需装 `[render]` 分组并下载 Chromium（国内可设 `PLAYWRIGHT_DOWNLOAD_HOST` 走镜像）；`/api/bot/status` 的 `render` 字段显示能力状态 |
-| RAG 语义检索没效果 | `mode: vector` 需要 `lancedb`；未安装时自动回退 `keyword` 并告警。embedding 模型需与建索引时一致，且当前为全量重建，详见 [DEPLOYMENT.md](./DEPLOYMENT.md#向量检索rag初始化) |
+| RAG 语义检索没效果 | `mode: vector` 需要 `lancedb`；未安装时自动回退 `keyword` 并告警。embedding 模型需与建索引时一致，且当前为全量重建，详见 [DEPLOYMENT.md](../operations/deployment.md#向量检索rag初始化) |
 | 聊天回复「AI 服务暂时不可用」 | LLM 调用返回空/失败。用 `POST /api/config/llm/test` 测连接，核对 `llm.api_key` / `api_url` / `provider` 联动与 `llm.timeout`、`num_retries`；`ollama` 可免 key |
-| `/image`、`/kb` 等命令无反应 | 对应功能开关默认关闭（`image.enabled` / `rag.enabled`），且命令需相应权限；见 [CONFIGURATION.md](./CONFIGURATION.md#进阶功能说明功能开关均默认关闭) |
+| `/image`、`/kb` 等命令无反应 | 对应功能开关默认关闭（`image.enabled` / `rag.enabled`），且命令需相应权限；见 [CONFIGURATION.md](./configuration.md#进阶功能说明功能开关均默认关闭) |
 
 ## 插件
 
@@ -106,11 +106,11 @@
 
 - **事件积压 / 丢弃**：`bot.event_concurrency` 控制并发、`bot.max_pending_events` 控制排队上限；
   Prometheus 的 `qingci_bot_events_dropped_total` 持续增长说明上限偏小，指标清单见
-  [SETUP.md](./SETUP.md#监控指标prometheus)。
+  [SETUP.md](./quick-start.md#监控指标prometheus)。
 - **慢 handler**：`log.slow_handler_threshold_ms`（0 或负数关闭）超阈值记 WARN 并计入插件 `slow_count`。
 - **启动时的迁移漂移告警**：表示模型定义与迁移脚本不一致，应补齐迁移；
   `QINGCI_SKIP_MIGRATION_CHECK=1` 只是跳过检查（每次启动约省 1 秒），**不修复**不一致。
-- **SQLite 写锁瓶颈**：高频群聊场景可迁移到 PostgreSQL，见 [DEPLOYMENT.md](./DEPLOYMENT.md#数据库迁移至-postgresql)。
+- **SQLite 写锁瓶颈**：高频群聊场景可迁移到 PostgreSQL，见 [DEPLOYMENT.md](../operations/deployment.md#数据库迁移至-postgresql)。
 - **备份/恢复**：`POST /api/backup/db` 与 `POST /api/backup/restore`；数据保留期由 `log.retention_days` 控制（0 = 不清理）。
 
 ## Docker
@@ -124,4 +124,4 @@
 请带上以下信息到 [GitHub Issues](https://github.com/Qingci-Bot/Qingci-Bot-CE/issues) 反馈：
 版本、`python --version`、启动方式（源码 / Docker / EXE）、`GET /api/bot/status` 输出、
 相关日志片段（**请先脱敏** `api_key` / `access_token` / Token 等密钥）。
-安全漏洞不要公开提交，按 [SECURITY.md](../SECURITY.md) 的私密渠道报告。
+安全漏洞不要公开提交，按 [SECURITY.md](../../SECURITY.md) 的私密渠道报告。

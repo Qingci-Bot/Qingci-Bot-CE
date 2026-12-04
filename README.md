@@ -12,7 +12,7 @@
 >
 > 插件协议层（`PluginBase`/`Matcher`/`Permission`/`Rule`/`MessageContext`）统一由 Plugins-SDK 维护，主项目 `bot/plugin/` 下为薄转发，内置插件与外部插件共用同一套 API
 >
-> 系统架构、项目结构、技术栈详见 [ARCHITECTURE.md](./ARCHITECTURE.md)
+> 系统架构、项目结构、技术栈详见 [ARCHITECTURE.md](./docs/development/architecture.md)
 
 ## 特性
 
@@ -56,19 +56,19 @@ uv run python main.py --host 127.0.0.1
 ```
 
 打开 <http://127.0.0.1:8080> 进入 Web UI。首次启动会在实例目录生成默认 `config.yaml`，
-按 [配置参考](./docs/CONFIGURATION.md) 填好协议端与 LLM 后即可收发消息。
+按 [配置参考](./docs/guide/configuration.md) 填好协议端与 LLM 后即可收发消息。
 
 > 需 Python 3.11+；Web UI 已预构建（`web/dist`），常规运行无需 Node.js。
 > 完整环境要求、Docker / Linux 一键部署、桌面 EXE、命令行参数与管理命令见
-> [docs/SETUP.md](./docs/SETUP.md)；运行测试与代码质量命令见
+> [docs/SETUP.md](./docs/guide/quick-start.md)；运行测试与代码质量命令见
 > [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
-> 插件开发、API 接口、前端开发与打包详见 [PLUGIN_DEV.md](./PLUGIN_DEV.md)；独立插件开发
+> 插件开发、API 接口、前端开发与打包详见 [PLUGIN_DEV.md](./docs/plugin/README.md)；独立插件开发
 > SDK：[Plugins-SDK](https://github.com/Qingci-Bot/Plugins-SDK) — 零依赖插件开发工具包。
 
 ## 下载与分发形态
 
-> **macOS 版本是 ad-hoc 签名的**：本项目没有 Apple Developer 证书（99 美元/年），而 Apple Silicon 对 arm64 原生代码强制要求有效签名——完全未签名的应用双击只会显示「已损坏，无法打开」。因此发布包用 ad-hoc 签名，代价是首次打开需**右键 →「打开」**确认一次。若仍报已损坏，执行 `xattr -dr com.apple.quarantine "/Applications/Qingci-Bot CE.app"`。详见 [docs/PACKAGING.md](./docs/PACKAGING.md#macos-打包仅-apple-silicon)。
+> **macOS 版本是 ad-hoc 签名的**：本项目没有 Apple Developer 证书（99 美元/年），而 Apple Silicon 对 arm64 原生代码强制要求有效签名——完全未签名的应用双击只会显示「已损坏，无法打开」。因此发布包用 ad-hoc 签名，代价是首次打开需**右键 →「打开」**确认一次。若仍报已损坏，执行 `xattr -dr com.apple.quarantine "/Applications/Qingci-Bot CE.app"`。详见 [docs/PACKAGING.md](./docs/operations/packaging.md#macos-打包仅-apple-silicon)。
 
 每个版本发布到 [GitHub Releases](https://github.com/Qingci-Bot/Qingci-Bot-CE/releases)，产物命名统一为「包名 + 版本 + 架构」，各格式沿用其生态的分隔符约定：
 
@@ -90,9 +90,9 @@ uv run python main.py --host 127.0.0.1
 
 Linux 不提供 AppImage：桌面与服务端都以发行版原生包分发，依赖、升级与卸载交给包管理器。macOS 只提供 Apple Silicon（arm64）+ macOS 13 Ventura 及以上的版本，不提供 Intel 版本。
 
-> **发行版要求**：Linux 包自带 Python 运行时，要求 **glibc ≥ 2.35**（Ubuntu 22.04+ / Debian 12+ / Fedora 36+）。早期 1.22.0 在 24.04 上构建，导致 22.04 / Debian 12 启动报 `GLIBC_2.38' not found`，1.22.1 已修复；详见 [docs/PACKAGING.md](./docs/PACKAGING.md#构建机的-glibc-决定运行时下限)。
+> **发行版要求**：Linux 包自带 Python 运行时，要求 **glibc ≥ 2.35**（Ubuntu 22.04+ / Debian 12+ / Fedora 36+）。早期 1.22.0 在 24.04 上构建，导致 22.04 / Debian 12 启动报 `GLIBC_2.38' not found`，1.22.1 已修复；详见 [docs/PACKAGING.md](./docs/operations/packaging.md#构建机的-glibc-决定运行时下限)。
 
-安装步骤见 [docs/SETUP.md](./docs/SETUP.md#linux-发行版包deb--rpm)，命名与校验规则见 [docs/PACKAGING.md](./docs/PACKAGING.md#产物命名与校验)。
+安装步骤见 [docs/SETUP.md](./docs/guide/quick-start.md#linux-发行版包deb--rpm)，命名与校验规则见 [docs/PACKAGING.md](./docs/operations/packaging.md#产物命名与校验)。
 
 Docker 镜像同版本发布到 `ghcr.io/qingci-bot/qingci-bot-ce`（tag：`X.Y.Z` / `X.Y` / `X` / `latest`，`docker/metadata-action` 会剥掉 `v` 前缀）。
 镜像为 **amd64 + arm64 多架构 manifest**（1.22.4 起），ARM 主机上 `docker pull` 会自动拿到 arm64 层。
@@ -101,25 +101,25 @@ Docker 镜像同版本发布到 `ghcr.io/qingci-bot/qingci-bot-ce`（tag：`X.Y.
 
 ## 文档
 
+完整文档索引见 [docs/README.md](./docs/README.md)，按读者角色分为五大分区：
+
 | 分类 | 文档 | 内容 |
 | --- | --- | --- |
-| 上手 | [docs/SETUP.md](./docs/SETUP.md) | 环境要求、安装、本地 / Docker / Linux 部署、桌面 EXE、命令行参数、管理命令、API 鉴权与监控 |
-| 上手 | [docs/TROUBLESHOOTING.md](./docs/TROUBLESHOOTING.md) | 故障排查：协议端、鉴权、能力降级、性能、Docker |
-| 配置 | [docs/CONFIGURATION.md](./docs/CONFIGURATION.md) | OneBot / Telegram / QQ 官方机器人、LLM、完整 `config.yaml` 字段、环境变量、进阶功能开关 |
-| 配置 | [config.example.yaml](./config.example.yaml) | 带注释的配置模板（复制为 `config.yaml`） |
-| 开发 | [ARCHITECTURE.md](./ARCHITECTURE.md) | 系统架构、进程模型、技术栈、核心模块 |
-| 开发 | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) | 生产部署：向量检索初始化、PostgreSQL 迁移、断连恢复 |
-| 开发 | [docs/FRONTEND.md](./docs/FRONTEND.md) | 前端开发、Web UI 页面与目录结构 |
-| 开发 | [docs/API.md](./docs/API.md) | HTTP API 与 WebSocket 端点清单 |
-| 开发 | [docs/PACKAGING.md](./docs/PACKAGING.md) | PyInstaller / Electron 打包与自动发布 |
-| 开发 | [PLUGIN_DEV.md](./PLUGIN_DEV.md) | 插件开发：Matcher / Rule / 生命周期 / DI / 工具 |
-| 开发 | [docs/CODING_STANDARDS.md](./docs/CODING_STANDARDS.md) | 类型 / 命名 / 分层 / Git 约定与质量门禁 |
-| 开发 | [docs/PROJECT_STRUCTURE.md](./docs/PROJECT_STRUCTURE.md) | 目录职责与产物归属 |
-| 治理 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献流程、开发环境、本地构建与发版 |
-| 治理 | [SECURITY.md](./SECURITY.md) | 安全策略、漏洞报告与最佳实践 |
-| 治理 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更记录 |
-| 治理 | [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) | 社区行为准则 |
-| 治理 | [LICENSE](./LICENSE) / [NOTICE](./NOTICE) | GPLv3 官方全文 / 附加条款与版权授权声明 |
+| 上手 | [快速开始与安装](./docs/guide/quick-start.md) | 环境要求、本地 / Docker / Linux 部署、首次配置向导、命令行参数与管理命令 |
+| 上手 | [消息平台接入配置](./docs/guide/platforms.md) | OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人接入步骤 |
+| 上手 | [配置参考](./docs/guide/configuration.md) | LLM、记忆插件、完整 `config.yaml` 字段、环境变量与进阶开关（模板见 [config.example.yaml](./config.example.yaml)） |
+| 上手 | [故障排查](./docs/guide/troubleshooting.md) | 按现象定位的常见问题与排障清单 |
+| 运维 | [生产部署](./docs/operations/deployment.md) | 向量检索初始化、PostgreSQL 迁移、协议端断连恢复 |
+| 运维 | [打包与发布](./docs/operations/packaging.md) | PyInstaller / Electron 桌面与服务端打包、单 Chromium 桥接与自动发布 |
+| 开发 | [系统架构](./docs/development/architecture.md) | 系统架构、进程模型、AppScope、技术栈与核心模块 |
+| 开发 | [项目结构规范](./docs/development/project-structure.md) | 目录职责、产物归属、分层依赖方向与文档分工 |
+| 开发 | [编码规范](./docs/development/coding-standards.md) | 类型 / 命名 / 分层 / Git 约定与质量门禁 |
+| 开发 | [HTTP & WebSocket API](./docs/development/api.md) | REST 端点与 WebSocket 清单、鉴权与错误约定 |
+| 开发 | [前端开发](./docs/development/frontend.md) | Vue 3 前端命令、页面路由与目录结构 |
+| 插件 | [插件开发指南](./docs/plugin/README.md) | 拆分为总览 / [匹配器与多平台](./docs/plugin/matchers-and-rules.md) / [生命周期与 DI](./docs/plugin/lifecycle-and-di.md) / [进阶扩展](./docs/plugin/advanced.md) / [测试](./docs/plugin/testing.md) |
+| 治理 | [CONTRIBUTING.md](./CONTRIBUTING.md) / [SECURITY.md](./SECURITY.md) / [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) | 贡献流程、安全策略、社区行为准则 |
+| 历史 | [CHANGELOG.md](./CHANGELOG.md) / [历史归档](./docs/archive/changelog-history.md) | 近期版本变更记录（`1.22.0` 起）与早期版本归档（`1.21.0` 及以前） |
+| 许可 | [LICENSE](./LICENSE) / [NOTICE](./NOTICE) | GPLv3 官方全文 / 附加条款与版权授权声明 |
 
 ## 合规声明
 
@@ -150,7 +150,9 @@ Qingci-Bot CE 是一个通用机器人框架：它只通过**公开的、由第�
 >
 > **去冗余瘦身 · 首轮进展**：已把 `installer.py` / `market.py` / `deps.py` 三处重复的子进程超时控制流收敛到 `bot/plugin/_proc.py` 的 `run_command()`，把 CQ 码序列化合并为 `bot/core/message.py` 的单一实现，并扩充 PyInstaller 排除项。依赖审计结论：现有 18 个运行时依赖均**不可安全移除** —— `aiosqlite` 是 SQLAlchemy 连接串里的动态驱动、`filelock` 是防版本降级的安全钉子、`websockets` 由 `uvicorn[standard]` 传递依赖且刚调整过上界，其余均有直接 import。
 >
-> **Chromium / Playwright 按需化 · 评估结论**：渲染相关资源约占服务端包未压缩体积的 39%（Chromium 285 MB + node driver 157 MB），构建侧已有 `--no-browser`（`SKIP_BROWSER=1`）与 Release 的 `bundle_browser` 输入可产出不含浏览器的轻量包；但打包产物（deb/rpm 安装后 `/opt` 只读、包内无 playwright CLI）目前**无法事后补装浏览器**，且渲染在全仓只有 1 个可降级的调用点（`/help` 图片化）。综合评估后**默认维持捆绑**（开箱可渲染），轻量包通道保留给确有需要的自构建用户；详见 [docs/PACKAGING.md](./docs/PACKAGING.md)。
+> **去冗余瘦身 · 阶段进展**：
+> - `1.23.0-rc8` 起，桌面端通过 Electron 主进程本地离屏渲染桥接复用内置 Chromium，桌面 `backend.zip` 默认跳过冗余的 `ms-playwright/` 与 `playwright/driver/`（节省约 400+ MB 未压缩体积），同时支持 Playwright 探测后释放与 `render.idle_timeout` 空闲自动回收、Electron 关窗退托盘销毁渲染进程、`worker_threads` 异步解压、存在 `uv` 时跳过冗余 `pip` 打包以及 Linux `strip=True`；
+> - 无头服务端包（`qingci-bot-ce-server` deb/rpm）仍默认保留 Playwright 捆绑以保证开箱可渲染，构建侧继续保留 `--no-browser` / `bundle_browser=false` 轻量包通道；详见 [docs/operations/packaging.md](./docs/operations/packaging.md)。
 
 ## 许可证
 
