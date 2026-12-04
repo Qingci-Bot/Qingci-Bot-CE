@@ -362,4 +362,4 @@ Qingci-Bot-CE/
 
 ## 生产环境部署
 
-向量检索（RAG）初始化、SQLite → PostgreSQL 迁移与协议端断连恢复见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)；日常安装与运行见 [docs/SETUP.md](docs/SETUP.md)。
+向量检索（RAG）初始化、SQLite → PostgreSQL 迁移与协议端断连恢复见 [docs/DEPLOYMENT.md](../operations/deployment.md)；日常安装与运行见 [docs/SETUP.md](../guide/quick-start.md)。

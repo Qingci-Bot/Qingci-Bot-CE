@@ -2,8 +2,8 @@
 
 > 面向部署与运维：环境要求、安装、本地 / Docker / Linux 三种启动方式、命令行参数、
 > 管理命令、API 鉴权与 Prometheus 监控。配置项（协议端、LLM、config.yaml 全字段、
-> 环境变量、进阶开关）见 [CONFIGURATION.md](./CONFIGURATION.md)；开发自检命令见
-> [CONTRIBUTING.md](../CONTRIBUTING.md)。
+> 环境变量、进阶开关）见 [CONFIGURATION.md](./configuration.md)；开发自检命令见
+> [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
 ## 环境要求
 
@@ -55,11 +55,11 @@ uv pip install -e ".[dev]" --python .venv\Scripts\python.exe
 >
 > **数据都放在哪**：数据目录（安装时选定）下有 `instances/<实例>/`（配置、数据库、日志）与 `backend/`（后端解压产物）；`%APPDATA%\Qingci-Bot CE\` 只留 Electron 自身的浏览器缓存，`%APPDATA%\Qingci-Bot CE\datadir.txt` 记录你选的数据目录。
 >
-> **Linux 桌面（deb / rpm）**：与 Windows 同源，Linux 后端由 `build-unix.sh`（`build.bat` 的对应脚本）产出 onedir，再经 `electron-builder --linux deb rpm` 打成 deb / rpm 安装包；另有 headless 服务端包（`qingci-bot-ce-server`，含 systemd 单元），由 `scripts/pack_linux_server.sh` 产出。**本项目不提供 AppImage**。桌面版数据按 XDG 规范落在 `$XDG_DATA_HOME/Qingci-Bot CE`（默认 `~/.local/share`），可用 `QINGCI_DATA_HOME` 覆盖。详见 [docs/PACKAGING.md](./PACKAGING.md)。
+> **Linux 桌面（deb / rpm）**：与 Windows 同源，Linux 后端由 `build-unix.sh`（`build.bat` 的对应脚本）产出 onedir，再经 `electron-builder --linux deb rpm` 打成 deb / rpm 安装包；另有 headless 服务端包（`qingci-bot-ce-server`，含 systemd 单元），由 `scripts/pack_linux_server.sh` 产出。**本项目不提供 AppImage**。桌面版数据按 XDG 规范落在 `$XDG_DATA_HOME/Qingci-Bot CE`（默认 `~/.local/share`），可用 `QINGCI_DATA_HOME` 覆盖。详见 [docs/PACKAGING.md](../operations/packaging.md)。
 >
-> **macOS（仅 Apple 芯片）**：提供 `.dmg` 安装镜像与 `.zip` 免安装包，**只支持 arm64（Apple Silicon）且需 macOS 13（Ventura）或更高**，不提供 Intel 版本（下限由 Electron 45 的主程序 minos 决定，已在发版校验中硬断言）。无 Apple Developer 证书，因此走 ad-hoc 签名——首次打开需**右键 →「打开」**（或到「系统设置 → 隐私与安全性」允许一次）；若提示「已损坏」，执行 `xattr -dr com.apple.quarantine "/Applications/Qingci-Bot CE.app"`。这是无证书分发的固有代价，不是包损坏。构建与校验细节见 [docs/PACKAGING.md](./PACKAGING.md#macos-打包仅-apple-silicon)。
+> **macOS（仅 Apple 芯片）**：提供 `.dmg` 安装镜像与 `.zip` 免安装包，**只支持 arm64（Apple Silicon）且需 macOS 13（Ventura）或更高**，不提供 Intel 版本（下限由 Electron 45 的主程序 minos 决定，已在发版校验中硬断言）。无 Apple Developer 证书，因此走 ad-hoc 签名——首次打开需**右键 →「打开」**（或到「系统设置 → 隐私与安全性」允许一次）；若提示「已损坏」，执行 `xattr -dr com.apple.quarantine "/Applications/Qingci-Bot CE.app"`。这是无证书分发的固有代价，不是包损坏。构建与校验细节见 [docs/PACKAGING.md](../operations/packaging.md#macos-打包仅-apple-silicon)。
 >
-> **发布流水线（GitHub Actions）**：打 `vX.Y.Z` tag 即自动构建并上传分发包到同名 GitHub Release，无需手动上传——`build.bat`/`build-unix.sh` 分别出后端、`build-electron.bat`/`electron-builder` 出 EXE / deb / rpm / dmg，`scripts/pack_linux_server.sh` 另出 headless 服务端 deb / rpm，同时构建并推送 Docker 镜像到 `ghcr.io/<repo>`（tag 含 `vX.Y.Z` / `X.Y` / `X` / `latest`）。见 [.github/workflows/release.yml](../.github/workflows/release.yml)。
+> **发布流水线（GitHub Actions）**：打 `vX.Y.Z` tag 即自动构建并上传分发包到同名 GitHub Release，无需手动上传——`build.bat`/`build-unix.sh` 分别出后端、`build-electron.bat`/`electron-builder` 出 EXE / deb / rpm / dmg，`scripts/pack_linux_server.sh` 另出 headless 服务端 deb / rpm，同时构建并推送 Docker 镜像到 `ghcr.io/<repo>`（tag 含 `vX.Y.Z` / `X.Y` / `X` / `latest`）。见 [.github/workflows/release.yml](../../.github/workflows/release.yml)。
 >
 > 浏览器缺失或下载失败时渲染能力自动降级不可用（`/api/bot/status` 的 `render` 字段可查状态），不影响框架启动。
 > 插件协议层 SDK（`qingci-plugin-sdk`）自 1.15.2 起由官方 PyPI 分发，在 `pyproject.toml` 里以版本区间（`>=1.15.2,<2.0.0`，与 `bot/plugin/abi.py` 的 `SDK_ABI_RANGE` 一致）声明、随核心依赖一起安装；无需令牌或额外索引配置，实际安装版本由 `uv.lock` 锁定。本地开发时若需对 SDK 改代码，可 `uv pip install -e ..\Plugins-SDK` 覆盖。
@@ -91,7 +91,7 @@ uv pip install -e ".[dev]" --python .venv\Scripts\python.exe
 
 > 桌面 GUI 通过 **Electron 壳**（`desktop/electron`，打包见 `build-electron.bat`）运行：壳 spawn Python 后端（`main.py --backend`）并加载其 Web UI，系统托盘/单实例/启动画面均由 Electron 承担，不再使用 `--desktop`/pywebview。
 
-启动必须绑定一个实例（无全局模式）：未指定 `--instance` 时自动选择默认实例（`default` 优先，其次名称排序第一个）；若实例数为 0 则自动创建 `default` 实例。每个实例是 `instances/<name>/` 下的自包含目录，独立「实例管理」页（`/instances`）支持新建/删除/切换/重命名实例（含端口、启用的适配器、数据占用等信息）；切换会以目标实例重启进程。**创建实例时可绑定主平台**（OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人）：创建后系统设置即针对该平台语义落位——OneBot 主平台实例启动反向 WS 服务端（`onebot.enabled`），OneBot 12 / Telegram / QQ 主平台实例自动关闭反向 WS 并启用对应适配器，`super_admin` / 管理员 / 黑白名单均以平台无关字符串 ID 配置（QQ 官方机器人见 [CONFIGURATION.md](./CONFIGURATION.md#qq-官方机器人) 关于 openid 映射的说明）。
+启动必须绑定一个实例（无全局模式）：未指定 `--instance` 时自动选择默认实例（`default` 优先，其次名称排序第一个）；若实例数为 0 则自动创建 `default` 实例。每个实例是 `instances/<name>/` 下的自包含目录，独立「实例管理」页（`/instances`）支持新建/删除/切换/重命名实例（含端口、启用的适配器、数据占用等信息）；切换会以目标实例重启进程。**创建实例时可绑定主平台**（OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人）：创建后系统设置即针对该平台语义落位——OneBot 主平台实例启动反向 WS 服务端（`onebot.enabled`），OneBot 12 / Telegram / QQ 主平台实例自动关闭反向 WS 并启用对应适配器，`super_admin` / 管理员 / 黑白名单均以平台无关字符串 ID 配置（QQ 官方机器人见 [CONFIGURATION.md](./configuration.md#qq-官方机器人) 关于 openid 映射的说明）。
 
 启动后访问 `http://127.0.0.1:8080/ui` 进入管理界面。
 

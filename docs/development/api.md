@@ -2,7 +2,7 @@
 
 > 端点清单按路由模块分组，路径已包含 `api/server.py` 注册的 prefix；来源为
 > `api/routes/`、`api/audit.py` 与 `api/server.py` 中的 `@app.websocket` 注册。
-> 鉴权规则见 [SETUP.md](./SETUP.md#api-鉴权)，指标端点见 [SETUP.md](./SETUP.md#监控指标prometheus)。
+> 鉴权规则见 [SETUP.md](../guide/quick-start.md#api-鉴权)，指标端点见 [SETUP.md](../guide/quick-start.md#监控指标prometheus)。
 
 
 所有接口前缀 `/api`。启用鉴权（配置 `api_key`）时，除 `/api/bot/status`、`/api/bot/health`、`/api/auth/*`、`/api/config/wizard*`（首次启动向导）外均需携带 `X-API-Key` 请求头；`api_key` 为空时全部免鉴权。
