@@ -163,8 +163,9 @@ class QingciBot:
                 self.connection.access_token = getattr(
                     _ob_cfg, "access_token", self.connection.access_token
                 )
-                if hasattr(self.connection, "_bot") and hasattr(self.connection._bot, "config"):
-                    self.connection._bot.config["ACCESS_TOKEN"] = self.connection.access_token
+                cq = getattr(self.connection, "_bot", None)
+                if cq is not None and hasattr(cq, "_access_token"):
+                    cq._access_token = self.connection.access_token
 
         self.platforms = {"onebot": self.connection}
         _platforms_cfg = self.config.config.platforms

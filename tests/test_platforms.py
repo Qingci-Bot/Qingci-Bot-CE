@@ -1735,7 +1735,7 @@ def test_rebuild_platforms_syncs_onebot_enabled_and_port():
         host="127.0.0.1",
         port=3001,
         access_token="",
-        _bot=SimpleNamespace(config={"ACCESS_TOKEN": ""}),
+        _bot=SimpleNamespace(_access_token=""),
     )
     bot.platforms = {"onebot": bot.connection}
     bot.config = SimpleNamespace(
@@ -1755,5 +1755,5 @@ def test_rebuild_platforms_syncs_onebot_enabled_and_port():
     assert bot.connection.host == "0.0.0.0"
     assert bot.connection.port == 3099
     assert bot.connection.access_token == "tok"
-    assert bot.connection._bot.config["ACCESS_TOKEN"] == "tok"
+    assert bot.connection._bot._access_token == "tok"
     assert "qq" in bot.platforms
