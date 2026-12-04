@@ -298,11 +298,7 @@ async function completeSetup() {
     }
     invalidateWizardStatusCache();
     // 刷新全局实例与运行状态，避免侧边栏与实例页继续显示缓存的 OneBot 11
-    await Promise.allSettled([
-      store.fetchCurrentInstance(),
-      store.fetchStatus(),
-      store.fetchConfig(),
-    ]);
+    await Promise.allSettled([store.fetchInstances(), store.fetchStatus(), store.fetchConfig()]);
     router.push('/');
   } catch (e) {
     error.value = e.message || '提交配置失败';

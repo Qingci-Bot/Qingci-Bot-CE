@@ -5,6 +5,28 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.0] - 2026-12-04（正式版：记忆与情绪系统、macOS 支持、多平台向导与桌面瘦身）
+
+1.23.0 正式版汇聚了 `rc1`–`rc10` 全部特性、安全加固与体验优化，自 `1.22.4` 升级无需改配置。
+
+### Added
+
+- **内置三层记忆与情绪系统（`memory` 插件）**：支持短期 / 长期 / 永久三层记忆自主演化（强化、遗忘、晋升、归并）、记忆星图可视化页面、用户情绪状态追踪与上下文裁剪接管
+- **macOS Apple Silicon 桌面版**：新增 `macos-arm64` `.dmg` / `.zip` 分发包（ad-hoc 签名 + 首次启动自动清理 quarantine 属性）
+- **提示词三层拼接与能力边界注入**：固定为「基础规则 → 人设 → 能力边界」，自动告知模型可用命令、工具与平台边界；内置「蓝色大肥鱼」出厂人设持续优化
+- **首次配置向导多平台化**：支持 OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人 / 暂不配置平台选择，自动同步 `instance.json` 主平台并重启适配器；支持 Ollama 免 API Key、跳过 AI 模型与两列紧凑滚动布局
+- **桌面端单 Chromium HTML 渲染桥接**：Electron 主进程提供带随机 Bearer Token 的本地离屏渲染服务，桌面 `backend.zip` 默认跳过冗余的 `ms-playwright/` 与 `playwright/driver/`（节省约 400+ MB 未压缩体积；服务端包不受影响）
+
+### Changed
+
+- **全量自定义 UI 控件与品牌图标同步**：替换全站原生控件为自定义 `AppSelect` / `AppSwitch` / `AppSlider` / `AppCheckbox` 与模态 `Drawer`（完整键盘/触摸/ARIA 支持）；同步 Web 与 Windows/Linux/macOS 桌面端最新品牌图标
+- **运行内存与启动体验优化**：Playwright 探测后立即释放浏览器并新增 `render.idle_timeout`（默认 300s）空闲回收；Electron 关窗退托盘时销毁渲染进程，首次启动 `backend.zip` 迁入 `worker_threads` 异步解压；`help` 插件新增 60s 图片快照缓存，`imagegen` 迁移至标准 v12 图片段并兼容 `b64_json`
+- **全仓文档重构与归档**：建立 `docs/` 五大分区（`guide/`、`operations/`、`development/`、`plugin/`、`archive/`）与总索引 `docs/README.md`，拆解巨型插件开发文档并归档 `v1.21.0` 及以前历史变更
+
+### Fixed
+
+- **业务与安全加固**：修复 `keyword` 触发模式失效、`/memory` 跨用户越权、重启 Bot 后全局钩子重复/丢失、禁用 OneBot 11 后重启仍监听 3001 端口、向导完成调用 `store.fetchInstances()` 刷新实例列表等多项缺陷（完整逐项记录见下方 `1.23.0-rc1`–`rc10`）
+
 ## \[1.23.0-rc10] - 2026-12-04（预发布：修复向导平台同步、OneBot 重启生效与小屏裁切）
 
 修复 1.23.0-rc9 实测反馈的首次配置向导与多平台切换缺陷，并包含全仓文档重构与历史归档。自 rc9 升级无需改配置。
