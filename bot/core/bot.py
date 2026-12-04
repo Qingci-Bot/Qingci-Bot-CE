@@ -150,6 +150,22 @@ class QingciBot:
         仍会用旧实例启动（1.22.3-rc3 实测：保存凭据后重启依旧报「未配置」，
         必须重启整个后端进程才生效）。
         """
+        # 同步 OneBot 11 主连接的最新配置（向导或系统设置禁用 onebot / 改端口后，
+        # 「重启 Bot」须立即生效，不再继续监听旧端口或上报「OneBot 11 离线」）
+        _ob_cfg = getattr(self.config.config, "onebot", None)
+        if _ob_cfg is not None:
+            self.connection.enabled = bool(getattr(_ob_cfg, "enabled", True))
+            if hasattr(self.connection, "host"):
+                self.connection.host = getattr(_ob_cfg, "host", self.connection.host)
+            if hasattr(self.connection, "port"):
+                self.connection.port = getattr(_ob_cfg, "port", self.connection.port)
+            if hasattr(self.connection, "access_token"):
+                self.connection.access_token = getattr(
+                    _ob_cfg, "access_token", self.connection.access_token
+                )
+                if hasattr(self.connection, "_bot") and hasattr(self.connection._bot, "config"):
+                    self.connection._bot.config["ACCESS_TOKEN"] = self.connection.access_token
+
         self.platforms = {"onebot": self.connection}
         _platforms_cfg = self.config.config.platforms
         for _attr in ("telegram", "onebot12", "qq"):

@@ -156,6 +156,24 @@ def _write_meta(path: Path, meta: dict) -> None:
     )
 
 
+def update_instance_platform(path: Path, platform: str) -> bool:
+    """同步更新实例目录下 instance.json 的主平台标记（向导切换平台后调用）"""
+    if platform not in SUPPORTED_PLATFORMS:
+        return False
+    meta_file = path / INSTANCE_META
+    if not meta_file.is_file():
+        return False
+    meta = _read_meta(path)
+    if meta.get("platform") == platform:
+        return True
+    meta["platform"] = platform
+    try:
+        _write_meta(path, meta)
+        return True
+    except OSError:
+        return False
+
+
 def list_instances() -> list[InstanceInfo]:
     """扫描 instances/ 目录，返回全部实例（按名称排序）"""
     root = instances_dir()

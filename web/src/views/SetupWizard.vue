@@ -9,9 +9,11 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { request } from '../api/request';
 import { invalidateWizardStatusCache } from '../router';
+import { useAppStore } from '../stores/app';
 import AppCheckbox from '../components/form/AppCheckbox.vue';
 
 const router = useRouter();
+const store = useAppStore();
 const logoSrc = `${import.meta.env.BASE_URL}favicon.png`;
 
 const step = ref(1);
@@ -281,12 +283,26 @@ async function completeSetup() {
       body.model = model.value.trim() || undefined;
     }
 
-    await request('/api/config/wizard', {
+    const res = await request('/api/config/wizard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
+    // 切换了非默认平台时自动重启 Bot 适配器（立即启用所选平台并停用旧 OneBot 11）
+    if (res && res.restart_required) {
+      try {
+        await request('/api/bot/restart', { method: 'POST' });
+      } catch {
+        // Bot 未运行或重启失败不阻断跳转，用户可在控制台手动重启
+      }
+    }
     invalidateWizardStatusCache();
+    // 刷新全局实例与运行状态，避免侧边栏与实例页继续显示缓存的 OneBot 11
+    await Promise.allSettled([
+      store.fetchCurrentInstance(),
+      store.fetchStatus(),
+      store.fetchConfig(),
+    ]);
     router.push('/');
   } catch (e) {
     error.value = e.message || '提交配置失败';
@@ -372,61 +388,63 @@ const platformSummaryDetail = computed(() => {
         <div class="platform-fields">
           <!-- OneBot 11 -->
           <template v-if="platform === 'onebot'">
-            <div class="form-group">
-              <label class="form-label"
-                >OneBot 11 端口
-                <span class="optional">（协议端反向 WS 连接 ws://127.0.0.1:此端口/ws）</span></label
-              >
-              <input
-                v-model="onebotPort"
-                type="text"
-                class="form-input"
-                placeholder="3001"
-                aria-label="OneBot 11 监听端口"
-              />
-            </div>
-            <div class="form-group">
-              <label class="form-label"
-                >Access Token <span class="optional">（可选，与协议端一致）</span></label
-              >
-              <input
-                v-model="onebotAccessToken"
-                type="password"
-                class="form-input"
-                placeholder="留空不鉴权"
-                aria-label="OneBot 11 Access Token"
-                autocomplete="off"
-              />
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label"
+                  >OneBot 11 端口 <span class="optional">（默认 3001）</span></label
+                >
+                <input
+                  v-model="onebotPort"
+                  type="text"
+                  class="form-input"
+                  placeholder="3001"
+                  aria-label="OneBot 11 监听端口"
+                />
+              </div>
+              <div class="form-group">
+                <label class="form-label"
+                  >Access Token <span class="optional">（可选）</span></label
+                >
+                <input
+                  v-model="onebotAccessToken"
+                  type="password"
+                  class="form-input"
+                  placeholder="留空不鉴权"
+                  aria-label="OneBot 11 Access Token"
+                  autocomplete="off"
+                />
+              </div>
             </div>
           </template>
 
           <!-- OneBot 12 -->
           <template v-else-if="platform === 'onebot12'">
-            <div class="form-group">
-              <label class="form-label"
-                >OneBot 12 端口
-                <span class="optional">（原生 v12 反向 WS 端口，默认 3002）</span></label
-              >
-              <input
-                v-model="onebot12Port"
-                type="text"
-                class="form-input"
-                placeholder="3002"
-                aria-label="OneBot 12 监听端口"
-              />
-            </div>
-            <div class="form-group">
-              <label class="form-label"
-                >Access Token <span class="optional">（可选，与协议端一致）</span></label
-              >
-              <input
-                v-model="onebot12AccessToken"
-                type="password"
-                class="form-input"
-                placeholder="留空不鉴权"
-                aria-label="OneBot 12 Access Token"
-                autocomplete="off"
-              />
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label"
+                  >OneBot 12 端口 <span class="optional">（默认 3002）</span></label
+                >
+                <input
+                  v-model="onebot12Port"
+                  type="text"
+                  class="form-input"
+                  placeholder="3002"
+                  aria-label="OneBot 12 监听端口"
+                />
+              </div>
+              <div class="form-group">
+                <label class="form-label"
+                  >Access Token <span class="optional">（可选）</span></label
+                >
+                <input
+                  v-model="onebot12AccessToken"
+                  type="password"
+                  class="form-input"
+                  placeholder="留空不鉴权"
+                  aria-label="OneBot 12 Access Token"
+                  autocomplete="off"
+                />
+              </div>
             </div>
           </template>
 
@@ -449,34 +467,38 @@ const platformSummaryDetail = computed(() => {
 
           <!-- QQ 官方机器人 -->
           <template v-else-if="platform === 'qq'">
-            <div class="form-group">
-              <label class="form-label">AppID <span class="optional">（QQ 开放平台）</span></label>
-              <input
-                v-model="qqAppId"
-                type="text"
-                class="form-input"
-                placeholder="例如：102000000"
-                aria-label="QQ 官方机器人 AppID"
-                autocomplete="off"
-              />
-            </div>
-            <div class="form-group">
-              <label class="form-label">AppSecret</label>
-              <input
-                v-model="qqAppSecret"
-                type="password"
-                class="form-input"
-                placeholder="填写机器人 AppSecret"
-                aria-label="QQ 官方机器人 AppSecret"
-                autocomplete="off"
-              />
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label"
+                  >AppID <span class="optional">（QQ 开放平台）</span></label
+                >
+                <input
+                  v-model="qqAppId"
+                  type="text"
+                  class="form-input"
+                  placeholder="例如：102000000"
+                  aria-label="QQ 官方机器人 AppID"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="form-group">
+                <label class="form-label">AppSecret</label>
+                <input
+                  v-model="qqAppSecret"
+                  type="password"
+                  class="form-input"
+                  placeholder="填写机器人 AppSecret"
+                  aria-label="QQ 官方机器人 AppSecret"
+                  autocomplete="off"
+                />
+              </div>
             </div>
             <div class="checkbox-row">
               <AppCheckbox v-model="qqSandbox" label="连接沙箱环境（仅接收沙箱测试群/单聊消息）" />
             </div>
           </template>
 
-          <div class="form-group" style="margin-top: 14px">
+          <div class="form-group" style="margin-top: 10px">
             <label class="form-label"
               >超级管理员 ID <span class="optional">（可选，拥有全部管理权限）</span></label
             >
@@ -531,33 +553,33 @@ const platformSummaryDetail = computed(() => {
             />
           </div>
 
-          <div class="form-group">
-            <label class="form-label"
-              >API 地址
-              <span class="optional">{{
-                provider === 'custom' ? '（必填）' : '（可选，留空使用官方默认地址）'
-              }}</span></label
-            >
-            <input
-              v-model="apiUrl"
-              type="text"
-              class="form-input"
-              :placeholder="currentProvider.defaultUrl"
-              aria-label="模型 API 地址"
-            />
-          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label"
+                >API 地址
+                <span class="optional">{{
+                  provider === 'custom' ? '（必填）' : '（可选）'
+                }}</span></label
+              >
+              <input
+                v-model="apiUrl"
+                type="text"
+                class="form-input"
+                :placeholder="currentProvider.defaultUrl"
+                aria-label="模型 API 地址"
+              />
+            </div>
 
-          <div class="form-group">
-            <label class="form-label"
-              >模型名称 <span class="optional">（可选，留空使用推荐模型）</span></label
-            >
-            <input
-              v-model="model"
-              type="text"
-              class="form-input"
-              :placeholder="currentProvider.defaultModel"
-              aria-label="模型名称（可选）"
-            />
+            <div class="form-group">
+              <label class="form-label">模型名称 <span class="optional">（可选）</span></label>
+              <input
+                v-model="model"
+                type="text"
+                class="form-input"
+                :placeholder="currentProvider.defaultModel"
+                aria-label="模型名称（可选）"
+              />
+            </div>
           </div>
 
           <div class="test-section">
@@ -616,8 +638,8 @@ const platformSummaryDetail = computed(() => {
         </div>
 
         <div v-if="platform !== 'onebot' && platform !== 'none'" class="hint-banner">
-          提示：你选择了 {{ currentPlatform.label }}，保存后在仪表盘点击「重启
-          Bot」即可启用该平台适配器。
+          提示：点击「完成配置」后将自动重启 Bot 适配器以启用 {{ currentPlatform.label }} 并停用默认
+          OneBot 11。
         </div>
       </div>
 
@@ -653,26 +675,30 @@ const platformSummaryDetail = computed(() => {
 
 <style scoped>
 .wizard-page {
+  width: 100%;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  min-height: 100vh;
   background: var(--bg-primary);
-  padding: 24px;
+  padding: 20px 24px;
+  box-sizing: border-box;
 }
 
 .wizard-card {
+  margin: auto 0;
   width: 100%;
-  max-width: 580px;
+  max-width: 620px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  padding: 36px 32px;
+  padding: 24px 28px;
 }
 
 .wizard-header {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .wizard-brand {
@@ -682,26 +708,26 @@ const platformSummaryDetail = computed(() => {
 }
 
 .wizard-brand-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
 }
 
 .wizard-logo {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 2px;
 }
 
 .wizard-subtitle {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-muted);
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .wizard-progress {
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
 .progress-bar {
@@ -758,7 +784,7 @@ const platformSummaryDetail = computed(() => {
 
 .provider-card {
   text-align: left;
-  padding: 13px 14px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
@@ -823,8 +849,21 @@ const platformSummaryDetail = computed(() => {
 }
 
 /* Form */
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
 .form-group {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .form-label {
