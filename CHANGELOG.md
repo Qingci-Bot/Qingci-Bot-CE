@@ -5,6 +5,18 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.1] - 2026-12-04（补丁版：/help 卡片双列视觉重构与自适应高度防截断）
+
+聚焦 `/help` 图片输出质量与完整度优化，自 `1.23.0` 升级无需改配置。
+
+### Changed
+
+- **重做 `/help` 帮助卡片视觉与布局**：对齐 Web UI 深海星空暗色风格（径向光晕背景、渐变玻璃卡片、按分类着色的「管理 / 对话 / 记忆 / 工具」徽章、命令等宽胶囊标签、左侧蓝线收束的子命令区、顶部统计 Header 与底部用法 Footer）；多插件总览改为 `1040px` 双列贪心均衡网格并默认 `2x` 高清渲染，单插件筛选（如 `/help memory`）自动切回 `720px` 单列居中卡片；单页高度预算收紧至 `1600px` 并在多页时标注 `第 X / Y 页`
+
+### Fixed
+
+- **修复 `/help` 图片估算高度偏小导致的底部截断**：`HtmlRenderer.render_html()` 新增 `full_page` 参数，Playwright 路径原生启用 `full_page=True` 去掉固定 `clip`，Electron 本地渲染桥接（`render_server.js`）在布局完成后动态读取 `scrollHeight` 并调整窗口高度再截屏
+
 ## \[1.23.0] - 2026-12-04（正式版：记忆与情绪系统、macOS 支持、多平台向导与桌面瘦身）
 
 1.23.0 正式版汇聚了 `rc1`–`rc10` 全部特性、安全加固与体验优化，自 `1.22.4` 升级无需改配置。
