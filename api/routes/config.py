@@ -465,9 +465,15 @@ async def get_wizard_status():
 async def complete_wizard(request: Request, data: dict):
     """完成初始配置引导（免鉴权，仅首次使用）
 
-    接受字段：provider, api_key, model, admin_qq, onebot_port
+    接受字段：
+    - 平台：platform（onebot / onebot12 / telegram / qq / none，默认 onebot）、
+      onebot_port / onebot_access_token、onebot12_port / onebot12_access_token、
+      telegram_bot_token、qq_app_id / qq_app_secret / qq_sandbox
+    - 管理员：admin_qq（超级管理员 ID，平台无关字符串）
+    - LLM：skip_llm（可选，true 跳过 LLM 配置）、provider、api_key、api_url、model
+
     安全约束：仅当配置尚未完成（api_key 与 admin_users 均为空）时允许调用，
-    防止已配置后被未授权方篡改 LLM/管理员/端口配置；同时拒绝浏览器跨源请求。
+    防止已配置后被未授权方篡改 LLM/管理员/平台配置；同时拒绝浏览器跨源请求。
     """
     if _is_cross_origin(request):
         raise HTTPException(status_code=403, detail="禁止跨源完成配置向导") from None
@@ -484,43 +490,120 @@ async def complete_wizard(request: Request, data: dict):
                     detail="配置已完成，向导仅限首次使用",
                 )
 
+            # 1. 接入平台配置（默认 onebot 兼容旧调用方）
+            platform = str(data.get("platform", "") or "onebot").strip().lower()
+            valid_platforms = {"onebot", "onebot12", "telegram", "qq", "none"}
+            if platform not in valid_platforms:
+                raise HTTPException(status_code=400, detail=f"不支持的平台类型：{platform}")
+
+            platforms_cfg = current.setdefault("platforms", {})
+            ob12_cfg = platforms_cfg.setdefault("onebot12", {})
+            tg_cfg = platforms_cfg.setdefault("telegram", {})
+            qq_cfg = platforms_cfg.setdefault("qq", {})
+
+            def _parse_port(raw: Any, label: str) -> int | None:
+                if raw is None or str(raw).strip() == "":
+                    return None
+                try:
+                    p = int(str(raw).strip())
+                except (ValueError, TypeError):
+                    raise HTTPException(
+                        status_code=400, detail=f"{label}端口无效（需为 1024-65535 的整数）"
+                    ) from None
+                if not (1024 <= p <= 65535):
+                    raise HTTPException(
+                        status_code=400, detail=f"{label}端口超出范围（需为 1024-65535）"
+                    )
+                return p
+
+            if platform == "onebot":
+                current["onebot"]["enabled"] = True
+                ob12_cfg["enabled"] = False
+                tg_cfg["enabled"] = False
+                qq_cfg["enabled"] = False
+                port = _parse_port(data.get("onebot_port"), "OneBot 11")
+                if port is not None:
+                    current["onebot"]["port"] = port
+                ob_token = str(data.get("onebot_access_token", "") or "").strip()
+                if ob_token:
+                    current["onebot"]["access_token"] = ob_token
+            elif platform == "onebot12":
+                current["onebot"]["enabled"] = False
+                ob12_cfg["enabled"] = True
+                tg_cfg["enabled"] = False
+                qq_cfg["enabled"] = False
+                port = _parse_port(data.get("onebot12_port"), "OneBot 12")
+                if port is not None:
+                    ob12_cfg["port"] = port
+                ob12_token = str(data.get("onebot12_access_token", "") or "").strip()
+                if ob12_token:
+                    ob12_cfg["access_token"] = ob12_token
+            elif platform == "telegram":
+                tg_token = str(data.get("telegram_bot_token", "") or "").strip()
+                if not tg_token:
+                    raise HTTPException(status_code=400, detail="Telegram Bot Token 不能为空")
+                current["onebot"]["enabled"] = False
+                ob12_cfg["enabled"] = False
+                tg_cfg["enabled"] = True
+                tg_cfg["token"] = tg_token
+                qq_cfg["enabled"] = False
+            elif platform == "qq":
+                qq_app_id = str(data.get("qq_app_id", "") or "").strip()
+                qq_app_secret = str(data.get("qq_app_secret", "") or "").strip()
+                if not qq_app_id or not qq_app_secret:
+                    raise HTTPException(
+                        status_code=400, detail="QQ 官方机器人需填写 AppID 与 AppSecret"
+                    )
+                current["onebot"]["enabled"] = False
+                ob12_cfg["enabled"] = False
+                tg_cfg["enabled"] = False
+                qq_cfg["enabled"] = True
+                qq_cfg["app_id"] = qq_app_id
+                qq_cfg["app_secret"] = qq_app_secret
+                qq_cfg["sandbox"] = bool(data.get("qq_sandbox", False))
+            # platform == "none"：保留默认禁用/现状，由用户稍后在设置页自行启用
+
+            # 2. LLM 配置（支持 skip_llm 跳过；Ollama 免 API Key；保留自定义 api_url/model）
+            skip_llm = bool(data.get("skip_llm", False))
             provider = str(data.get("provider", "") or "deepseek").strip()
-            api_key = str(data.get("api_key", "") or "").strip()
+            final_model = current.get("llm", {}).get("model", "")
+            if not skip_llm:
+                api_key = str(data.get("api_key", "") or "").strip()
+                custom_url = str(data.get("api_url", "") or "").strip()
+                custom_model = str(data.get("model", "") or "").strip()
+
+                if provider != "ollama" and not api_key:
+                    raise HTTPException(status_code=400, detail="API Key 不能为空")
+                if provider == "custom" and not custom_url:
+                    raise HTTPException(status_code=400, detail="自定义提供商需填写 API 地址")
+
+                preset = LLM_PROVIDER_PRESETS.get(provider, LLM_PROVIDER_PRESETS["deepseek"])
+                current["llm"]["provider"] = provider
+                current["llm"]["api_key"] = api_key
+                current["llm"]["api_url"] = custom_url or preset["api_url"]
+                final_model = custom_model or preset["model"]
+                current["llm"]["model"] = final_model
+
+            # 3. 超级管理员 ID（唯一，拥有全部权限；平台无关字符串标识）
             admin_qq = data.get("admin_qq")
-            onebot_port = data.get("onebot_port")
-
-            if not api_key:
-                raise HTTPException(status_code=400, detail="API Key 不能为空")
-
-            # 应用提供商预设
-            preset = LLM_PROVIDER_PRESETS.get(provider, LLM_PROVIDER_PRESETS["deepseek"])
-            current["llm"]["provider"] = provider
-            current["llm"]["api_key"] = api_key
-            current["llm"]["api_url"] = preset["api_url"]
-            current["llm"]["model"] = preset["model"]
-
-            # 超级管理员 ID（唯一，拥有全部权限；平台无关字符串标识）
             if admin_qq is not None:
                 admin_id = str(admin_qq).strip()
                 if admin_id:
                     current["bot"]["super_admin"] = admin_id
 
-            # OneBot 端口
-            if onebot_port is not None:
-                try:
-                    port = int(onebot_port)
-                    if 1024 <= port <= 65535:
-                        current["onebot"]["port"] = port
-                except (ValueError, TypeError):
-                    pass
+            # 标记已完成首次引导：即使选择了 Ollama（无 api_key）或跳过 LLM 且未填管理员，
+            # 也不会在跳转首页后再次被路由守卫拦回 /setup
+            current["bot"]["wizard_skipped"] = True
 
             cfg.update(current)
-            _maybe_notify_bot(reload_llm=True)
+            _maybe_notify_bot(reload_llm=not skip_llm)
 
             return {
                 "message": "初始配置完成",
-                "provider": provider,
-                "model": preset["model"],
+                "platform": platform,
+                "provider": "" if skip_llm else provider,
+                "model": "" if skip_llm else final_model,
+                "restart_required": platform not in ("onebot", "none"),
             }
         except HTTPException:
             raise

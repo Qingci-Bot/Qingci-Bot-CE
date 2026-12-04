@@ -7,12 +7,11 @@
 调用 litellm.aimage_generation 生成图片：
 - 独立于主 LLM 配置，读取 config.image（ImageConfig）
 - image.api_key 为空时回退 llm.api_key
-- 成功后以 CQ 图片段（MessageDispatcher.build_cq_image）回复
+- 成功后以 OneBot 12 标准图片消息段回复（同时携带 file_id 与 file，兼容全平台）
 - 开关关闭（image.enabled=False，默认）时零行为变化，仅回复未启用提示
 """
 
 import logging
-from typing import cast
 
 from ....core.tasks import spawn_background_task
 from ...base import PluginBase
@@ -45,7 +44,7 @@ class ImageGenPlugin(PluginBase):
     async def on_unload(self):
         logger.info("图片生成插件已卸载")
 
-    async def _cmd_image(self, ctx: MatcherContext) -> str:
+    async def _cmd_image(self, ctx: MatcherContext) -> str | list[dict]:
         """处理 /image <提示词> 命令"""
         assert self.bot is not None  # 运行时由 on_bot_connect 注入，仅类型收缩
         prompt = (ctx.args or "").strip()
@@ -75,18 +74,22 @@ class ImageGenPlugin(PluginBase):
                 kwargs["api_base"] = image_cfg.api_url
             resp = await litellm.aimage_generation(**kwargs)
 
-            # 提取第一张图片的 URL（兼容 dict / 对象两种返回形态）
+            # 提取第一张图片（兼容 url 与 b64_json 两种返回形态，例如 gpt-image-1 返回 b64_json）
             url = ""
             data = getattr(resp, "data", None) if resp is not None else None
             if data:
                 item = data[0]
                 if isinstance(item, dict):
                     url = item.get("url") or ""
+                    b64 = item.get("b64_json") or ""
                 else:
                     url = getattr(item, "url", "") or ""
+                    b64 = getattr(item, "b64_json", "") or ""
+                if not url and b64:
+                    url = f"base64://{b64}"
             if not url:
                 logger.warning(f"图片生成返回无图片地址: user_id={ctx.user_id}")
-                return "图片生成失败：接口未返回图片地址，请稍后重试"
+                return "图片生成失败：接口未返回图片内容，请稍后重试"
         except Exception as e:
             logger.exception(f"图片生成失败: user_id={ctx.user_id}")
             return f"图片生成失败: {e}"
@@ -116,6 +119,5 @@ class ImageGenPlugin(PluginBase):
             except Exception:
                 logger.warning("提交图片生成用量记录失败", exc_info=True)
 
-        from ....core.dispatcher import MessageDispatcher
-
-        return cast(str, MessageDispatcher.build_cq_image(url))
+        # 返回标准 v12 图片消息段（同时附带 file_id 与 file，兼容 OB11 / OB12 / Telegram / QQ）
+        return [{"type": "image", "data": {"file_id": url, "file": url}}]

@@ -9,45 +9,184 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { request } from '../api/request';
 import { invalidateWizardStatusCache } from '../router';
+import AppCheckbox from '../components/form/AppCheckbox.vue';
 
 const router = useRouter();
+const logoSrc = `${import.meta.env.BASE_URL}favicon.png`;
 
 const step = ref(1);
 const totalSteps = 3;
 const loading = ref(false);
+const testing = ref(false);
 const error = ref('');
 const testResult = ref(null);
 
-// Step 1: Provider
-const provider = ref('deepseek');
-const providers = [
-  { value: 'deepseek', label: 'DeepSeek', desc: '国产高性价比，推荐' },
-  { value: 'openai', label: 'OpenAI', desc: 'GPT 系列模型' },
-  { value: 'siliconflow', label: 'SiliconFlow', desc: '国产模型聚合平台' },
-  { value: 'ollama', label: 'Ollama', desc: '本地部署，无需 API Key' },
-  { value: 'claude', label: 'Claude', desc: 'Anthropic 系列模型' },
-  { value: 'gemini', label: 'Gemini', desc: 'Google 系列模型' },
-  { value: 'custom', label: '自定义', desc: '任意 OpenAI 兼容 API' },
+// Step 1: 接入平台与管理员
+const platform = ref('onebot');
+const platforms = [
+  {
+    value: 'onebot',
+    label: 'OneBot 11',
+    desc: 'NapCat / LLBot / go-cqhttp 反向 WS',
+    adminPlaceholder: '例如：10001（QQ 号）',
+  },
+  {
+    value: 'onebot12',
+    label: 'OneBot 12',
+    desc: '原生 OneBot 12 反向 WebSocket',
+    adminPlaceholder: '平台用户 ID（如 QQ 号）',
+  },
+  {
+    value: 'telegram',
+    label: 'Telegram',
+    desc: 'Telegram Bot API 长轮询接入',
+    adminPlaceholder: '例如：123456789（Telegram User ID）',
+  },
+  {
+    value: 'qq',
+    label: 'QQ 官方机器人',
+    desc: 'QQ 开放平台官方 Bot API v2',
+    adminPlaceholder: '入群/单聊后发 /whoami 查看 OpenID',
+  },
+  {
+    value: 'none',
+    label: '暂不配置平台',
+    desc: '仅使用 Web 调试台，稍后在设置页配置',
+    adminPlaceholder: '可选，稍后在系统设置填写',
+  },
 ];
 
-// Step 2: API Key
+const onebotPort = ref('3001');
+const onebotAccessToken = ref('');
+const onebot12Port = ref('3002');
+const onebot12AccessToken = ref('');
+const telegramBotToken = ref('');
+const qqAppId = ref('');
+const qqAppSecret = ref('');
+const qqSandbox = ref(false);
+const adminId = ref('');
+
+// Step 2: AI 模型（LLM）
+const skipLlm = ref(false);
+const provider = ref('deepseek');
+const providers = [
+  {
+    value: 'deepseek',
+    label: 'DeepSeek',
+    desc: '国产高性价比，推荐',
+    defaultUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+  },
+  {
+    value: 'openai',
+    label: 'OpenAI',
+    desc: 'GPT 系列模型',
+    defaultUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+  },
+  {
+    value: 'siliconflow',
+    label: 'SiliconFlow',
+    desc: '国产模型聚合平台',
+    defaultUrl: 'https://api.siliconflow.cn/v1',
+    defaultModel: 'Qwen/Qwen2.5-7B-Instruct',
+  },
+  {
+    value: 'ollama',
+    label: 'Ollama',
+    desc: '本地部署，无需 API Key',
+    defaultUrl: 'http://localhost:11434/v1',
+    defaultModel: 'qwen2.5:7b',
+  },
+  {
+    value: 'claude',
+    label: 'Claude',
+    desc: 'Anthropic 系列模型',
+    defaultUrl: 'https://api.anthropic.com',
+    defaultModel: 'claude-3-5-sonnet-20241022',
+  },
+  {
+    value: 'gemini',
+    label: 'Gemini',
+    desc: 'Google 系列模型',
+    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.0-flash',
+  },
+  {
+    value: 'custom',
+    label: '自定义',
+    desc: '任意 OpenAI 兼容 API',
+    defaultUrl: 'https://your-api.example.com/v1',
+    defaultModel: 'gpt-4o-mini',
+  },
+];
+
 const apiKey = ref('');
 const apiUrl = ref('');
 const model = ref('');
 
-// Step 3: Admin
-const adminId = ref('');
-const onebotPort = ref('3001');
+const currentPlatform = computed(
+  () => platforms.find((p) => p.value === platform.value) || platforms[0],
+);
+const currentProvider = computed(
+  () => providers.find((p) => p.value === provider.value) || providers[0],
+);
+
+function validatePort(raw, label) {
+  const s = raw.trim();
+  if (!s) return null;
+  const n = Number(s);
+  if (!Number.isInteger(n) || n < 1024 || n > 65535) {
+    return `${label} 端口无效：${s}（需为 1024-65535 之间的整数）`;
+  }
+  return null;
+}
+
+function validateStep1() {
+  if (platform.value === 'onebot') {
+    const err = validatePort(onebotPort.value, 'OneBot 11');
+    if (err) return err;
+  } else if (platform.value === 'onebot12') {
+    const err = validatePort(onebot12Port.value, 'OneBot 12');
+    if (err) return err;
+  } else if (platform.value === 'telegram') {
+    if (!telegramBotToken.value.trim()) {
+      return '请填写 Telegram Bot Token（可从 @BotFather 获取）';
+    }
+  } else if (platform.value === 'qq') {
+    if (!qqAppId.value.trim() || !qqAppSecret.value.trim()) {
+      return '请填写 QQ 官方机器人的 AppID 与 AppSecret';
+    }
+  }
+  return '';
+}
+
+function validateStep2() {
+  if (skipLlm.value) return '';
+  if (provider.value !== 'ollama' && !apiKey.value.trim()) {
+    return '请填写 API Key（或勾选「暂不配置 AI 模型」）';
+  }
+  if (provider.value === 'custom' && !apiUrl.value.trim()) {
+    return '自定义提供商需要填写 API 地址';
+  }
+  return '';
+}
 
 function nextStep() {
-  if (step.value === 1 && !provider.value) return;
-  if (step.value === 2) {
-    if (provider.value !== 'ollama' && !apiKey.value.trim()) {
-      error.value = '请填写 API Key';
+  error.value = '';
+  if (step.value === 1) {
+    const err = validateStep1();
+    if (err) {
+      error.value = err;
+      return;
+    }
+  } else if (step.value === 2) {
+    const err = validateStep2();
+    if (err) {
+      error.value = err;
       return;
     }
   }
-  error.value = '';
   if (step.value < totalSteps) {
     step.value++;
   }
@@ -60,13 +199,19 @@ function prevStep() {
   }
 }
 
-function onProviderChange() {
+function onPlatformChange(val) {
+  platform.value = val;
+  error.value = '';
+}
+
+function onProviderChange(val) {
+  provider.value = val;
   error.value = '';
   testResult.value = null;
 }
 
 async function testConnection() {
-  loading.value = true;
+  testing.value = true;
   error.value = '';
   testResult.value = null;
   try {
@@ -75,7 +220,6 @@ async function testConnection() {
     if (apiUrl.value.trim()) body.api_url = apiUrl.value.trim();
     if (model.value.trim()) body.model = model.value.trim();
 
-    // 鉴权已启用时测试连接也需要携带 X-API-Key（request 自动注入）
     const data = await request('/api/config/llm/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -89,41 +233,63 @@ async function testConnection() {
   } catch (e) {
     testResult.value = { ok: false, msg: '网络错误：' + e.message };
   } finally {
-    loading.value = false;
+    testing.value = false;
   }
 }
 
 async function completeSetup() {
-  // OneBot 端口校验：与其他页面同一规则（1024-65535），不合法时留在本页提示
-  const portRaw = onebotPort.value.trim();
-  if (portRaw) {
-    const n = Number(portRaw);
-    if (isNaN(n) || n < 1024 || n > 65535) {
-      error.value = `OneBot 端口无效：${portRaw}（需为 1024-65535 之间的整数）`;
-      return;
-    }
+  const err1 = validateStep1();
+  if (err1) {
+    error.value = err1;
+    step.value = 1;
+    return;
   }
+  const err2 = validateStep2();
+  if (err2) {
+    error.value = err2;
+    step.value = 2;
+    return;
+  }
+
   loading.value = true;
   error.value = '';
   try {
     const body = {
-      provider: provider.value,
-      api_key: apiKey.value.trim(),
-      api_url: apiUrl.value.trim() || undefined,
-      model: model.value.trim() || undefined,
+      platform: platform.value,
       admin_qq: adminId.value.trim() || undefined,
-      onebot_port: onebotPort.value.trim() || undefined,
+      skip_llm: skipLlm.value,
     };
+
+    if (platform.value === 'onebot') {
+      body.onebot_port = onebotPort.value.trim() || undefined;
+      body.onebot_access_token = onebotAccessToken.value.trim() || undefined;
+    } else if (platform.value === 'onebot12') {
+      body.onebot12_port = onebot12Port.value.trim() || undefined;
+      body.onebot12_access_token = onebot12AccessToken.value.trim() || undefined;
+    } else if (platform.value === 'telegram') {
+      body.telegram_bot_token = telegramBotToken.value.trim();
+    } else if (platform.value === 'qq') {
+      body.qq_app_id = qqAppId.value.trim();
+      body.qq_app_secret = qqAppSecret.value.trim();
+      body.qq_sandbox = qqSandbox.value;
+    }
+
+    if (!skipLlm.value) {
+      body.provider = provider.value;
+      body.api_key = apiKey.value.trim();
+      body.api_url = apiUrl.value.trim() || undefined;
+      body.model = model.value.trim() || undefined;
+    }
+
     await request('/api/config/wizard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    // 配置完成，跳转首页
     invalidateWizardStatusCache();
     router.push('/');
   } catch (e) {
-    error.value = '网络错误：' + e.message;
+    error.value = e.message || '提交配置失败';
     loading.value = false;
   }
 }
@@ -142,18 +308,38 @@ async function skipSetup() {
 }
 
 const canTest = computed(() => {
+  if (skipLlm.value) return false;
   if (provider.value === 'ollama') return true;
+  if (provider.value === 'custom')
+    return apiKey.value.trim().length > 0 && apiUrl.value.trim().length > 0;
   return apiKey.value.trim().length > 0;
 });
 
 const progressPercent = computed(() => Math.round((step.value / totalSteps) * 100));
+
+const platformSummaryDetail = computed(() => {
+  if (platform.value === 'onebot') return `端口 ${onebotPort.value.trim() || '3001'}`;
+  if (platform.value === 'onebot12') return `端口 ${onebot12Port.value.trim() || '3002'}`;
+  if (platform.value === 'telegram') {
+    const t = telegramBotToken.value.trim();
+    return t ? `Token ****${t.slice(-4)}` : '(未填写)';
+  }
+  if (platform.value === 'qq') {
+    const id = qqAppId.value.trim();
+    return id ? `AppID ${id}${qqSandbox.value ? '（沙箱）' : ''}` : '(未填写)';
+  }
+  return '稍后在系统设置配置';
+});
 </script>
 
 <template>
   <div class="wizard-page">
     <div class="wizard-card">
       <div class="wizard-header">
-        <div class="wizard-logo">Qingci-Bot CE</div>
+        <div class="wizard-brand">
+          <img :src="logoSrc" alt="Qingci-Bot CE" class="wizard-brand-icon" />
+          <div class="wizard-logo">Qingci-Bot CE</div>
+        </div>
         <div class="wizard-subtitle">首次配置引导</div>
         <div class="wizard-progress">
           <div class="progress-bar">
@@ -163,146 +349,275 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
         </div>
       </div>
 
-      <!-- Step 1: 选择提供商 -->
+      <!-- Step 1: 选择接入平台与管理员 -->
       <div v-if="step === 1" class="wizard-step fade-in">
-        <div class="step-title">选择 LLM 提供商</div>
-        <div class="step-desc">选择你要使用的大模型服务商</div>
+        <div class="step-title">选择接入平台</div>
+        <div class="step-desc">
+          选择机器人要接入的消息平台，稍后也可在「系统设置」中启用更多平台
+        </div>
         <div class="provider-grid">
-          <div
-            v-for="p in providers"
+          <button
+            v-for="p in platforms"
             :key="p.value"
+            type="button"
             class="provider-card"
-            :class="{ selected: provider === p.value }"
-            @click="
-              provider = p.value;
-              onProviderChange();
-            "
+            :class="{ selected: platform === p.value, 'span-full': p.value === 'none' }"
+            @click="onPlatformChange(p.value)"
           >
             <div class="provider-name">{{ p.label }}</div>
             <div class="provider-desc">{{ p.desc }}</div>
+          </button>
+        </div>
+
+        <div class="platform-fields">
+          <!-- OneBot 11 -->
+          <template v-if="platform === 'onebot'">
+            <div class="form-group">
+              <label class="form-label"
+                >OneBot 11 端口
+                <span class="optional">（协议端反向 WS 连接 ws://127.0.0.1:此端口/ws）</span></label
+              >
+              <input
+                v-model="onebotPort"
+                type="text"
+                class="form-input"
+                placeholder="3001"
+                aria-label="OneBot 11 监听端口"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label"
+                >Access Token <span class="optional">（可选，与协议端一致）</span></label
+              >
+              <input
+                v-model="onebotAccessToken"
+                type="password"
+                class="form-input"
+                placeholder="留空不鉴权"
+                aria-label="OneBot 11 Access Token"
+                autocomplete="off"
+              />
+            </div>
+          </template>
+
+          <!-- OneBot 12 -->
+          <template v-else-if="platform === 'onebot12'">
+            <div class="form-group">
+              <label class="form-label"
+                >OneBot 12 端口
+                <span class="optional">（原生 v12 反向 WS 端口，默认 3002）</span></label
+              >
+              <input
+                v-model="onebot12Port"
+                type="text"
+                class="form-input"
+                placeholder="3002"
+                aria-label="OneBot 12 监听端口"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label"
+                >Access Token <span class="optional">（可选，与协议端一致）</span></label
+              >
+              <input
+                v-model="onebot12AccessToken"
+                type="password"
+                class="form-input"
+                placeholder="留空不鉴权"
+                aria-label="OneBot 12 Access Token"
+                autocomplete="off"
+              />
+            </div>
+          </template>
+
+          <!-- Telegram -->
+          <template v-else-if="platform === 'telegram'">
+            <div class="form-group">
+              <label class="form-label"
+                >Telegram Bot Token <span class="optional">（从 @BotFather 获取）</span></label
+              >
+              <input
+                v-model="telegramBotToken"
+                type="password"
+                class="form-input"
+                placeholder="123456:ABC-DEF..."
+                aria-label="Telegram Bot Token"
+                autocomplete="off"
+              />
+            </div>
+          </template>
+
+          <!-- QQ 官方机器人 -->
+          <template v-else-if="platform === 'qq'">
+            <div class="form-group">
+              <label class="form-label">AppID <span class="optional">（QQ 开放平台）</span></label>
+              <input
+                v-model="qqAppId"
+                type="text"
+                class="form-input"
+                placeholder="例如：102000000"
+                aria-label="QQ 官方机器人 AppID"
+                autocomplete="off"
+              />
+            </div>
+            <div class="form-group">
+              <label class="form-label">AppSecret</label>
+              <input
+                v-model="qqAppSecret"
+                type="password"
+                class="form-input"
+                placeholder="填写机器人 AppSecret"
+                aria-label="QQ 官方机器人 AppSecret"
+                autocomplete="off"
+              />
+            </div>
+            <div class="checkbox-row">
+              <AppCheckbox v-model="qqSandbox" label="连接沙箱环境（仅接收沙箱测试群/单聊消息）" />
+            </div>
+          </template>
+
+          <div class="form-group" style="margin-top: 14px">
+            <label class="form-label"
+              >超级管理员 ID <span class="optional">（可选，拥有全部管理权限）</span></label
+            >
+            <input
+              v-model="adminId"
+              type="text"
+              class="form-input"
+              :placeholder="currentPlatform.adminPlaceholder"
+              aria-label="超级管理员 ID（可选）"
+            />
           </div>
         </div>
       </div>
 
-      <!-- Step 2: 填写 API Key -->
+      <!-- Step 2: 配置 AI 模型（LLM） -->
       <div v-if="step === 2" class="wizard-step fade-in">
-        <div class="step-title">配置 API 连接</div>
-        <div class="step-desc">
-          {{
-            provider === 'ollama'
-              ? 'Ollama 本地服务无需 API Key，确认地址后可直接测试连接'
-              : '填写你的 API Key 以连接模型服务'
-          }}
-        </div>
+        <div class="step-title">配置 AI 模型（LLM）</div>
+        <div class="step-desc">选择大模型服务商并填写连接凭据，也可先跳过稍后再配</div>
 
-        <div v-if="provider !== 'ollama'" class="form-group">
-          <label class="form-label">API Key</label>
-          <input
-            v-model="apiKey"
-            type="password"
-            class="form-input"
-            placeholder="sk-..."
-            aria-label="模型 API Key"
-            autocomplete="off"
+        <div class="checkbox-row skip-llm-row">
+          <AppCheckbox
+            v-model="skipLlm"
+            label="暂不配置 AI 模型（稍后在「LLM 配置」页面填写）"
+            @change="error = ''"
           />
         </div>
 
-        <div class="form-group">
-          <label class="form-label"
-            >API 地址 <span class="optional">（可选，默认使用官方地址）</span></label
-          >
-          <input
-            v-model="apiUrl"
-            type="text"
-            class="form-input"
-            :placeholder="provider === 'deepseek' ? 'https://api.deepseek.com/v1' : ''"
-            aria-label="模型 API 地址（可选）"
-          />
-        </div>
+        <template v-if="!skipLlm">
+          <div class="provider-grid" style="margin-bottom: 16px">
+            <button
+              v-for="p in providers"
+              :key="p.value"
+              type="button"
+              class="provider-card"
+              :class="{ selected: provider === p.value }"
+              @click="onProviderChange(p.value)"
+            >
+              <div class="provider-name">{{ p.label }}</div>
+              <div class="provider-desc">{{ p.desc }}</div>
+            </button>
+          </div>
 
-        <div class="form-group">
-          <label class="form-label"
-            >模型名称 <span class="optional">（可选，默认使用推荐模型）</span></label
-          >
-          <input
-            v-model="model"
-            type="text"
-            class="form-input"
-            :placeholder="provider === 'deepseek' ? 'deepseek-chat' : ''"
-            aria-label="模型名称（可选）"
-          />
-        </div>
+          <div v-if="provider !== 'ollama'" class="form-group">
+            <label class="form-label">API Key</label>
+            <input
+              v-model="apiKey"
+              type="password"
+              class="form-input"
+              placeholder="sk-..."
+              aria-label="模型 API Key"
+              autocomplete="off"
+            />
+          </div>
 
-        <div class="test-section">
-          <button
-            class="btn btn-secondary btn-sm"
-            :disabled="loading || !canTest"
-            @click="testConnection"
-          >
-            <span v-if="loading" class="spin">↻</span>
-            <span v-else>⚡</span>
-            测试连接
-          </button>
-          <span
-            v-if="testResult"
-            class="test-result"
-            :class="{ ok: testResult.ok, fail: !testResult.ok }"
-          >
-            {{ testResult.ok ? '✓' : '✗' }} {{ testResult.msg }}
-          </span>
-        </div>
+          <div class="form-group">
+            <label class="form-label"
+              >API 地址
+              <span class="optional">{{
+                provider === 'custom' ? '（必填）' : '（可选，留空使用官方默认地址）'
+              }}</span></label
+            >
+            <input
+              v-model="apiUrl"
+              type="text"
+              class="form-input"
+              :placeholder="currentProvider.defaultUrl"
+              aria-label="模型 API 地址"
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label"
+              >模型名称 <span class="optional">（可选，留空使用推荐模型）</span></label
+            >
+            <input
+              v-model="model"
+              type="text"
+              class="form-input"
+              :placeholder="currentProvider.defaultModel"
+              aria-label="模型名称（可选）"
+            />
+          </div>
+
+          <div class="test-section">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="testing || loading || !canTest"
+              @click="testConnection"
+            >
+              <span v-if="testing" class="spin">↻</span>
+              <span v-else>⚡</span>
+              测试连接
+            </button>
+            <span
+              v-if="testResult"
+              class="test-result"
+              :class="{ ok: testResult.ok, fail: !testResult.ok }"
+            >
+              {{ testResult.ok ? '✓' : '✗' }} {{ testResult.msg }}
+            </span>
+          </div>
+        </template>
       </div>
 
-      <!-- Step 3: 管理员信息 -->
+      <!-- Step 3: 确认摘要 -->
       <div v-if="step === 3" class="wizard-step fade-in">
-        <div class="step-title">最后一步</div>
-        <div class="step-desc">设置管理员信息与 OneBot 端口</div>
-
-        <div class="form-group">
-          <label class="form-label"
-            >超级管理员 ID <span class="optional">（可选，拥有全部权限）</span></label
-          >
-          <input
-            v-model="adminId"
-            type="text"
-            class="form-input"
-            placeholder="例如：10001"
-            aria-label="超级管理员 ID（可选）"
-          />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label"
-            >OneBot 端口
-            <span class="optional">（协议端连接 ws://127.0.0.1:此端口/ws）</span></label
-          >
-          <input
-            v-model="onebotPort"
-            type="text"
-            class="form-input"
-            placeholder="3001"
-            aria-label="OneBot 监听端口"
-          />
-        </div>
+        <div class="step-title">确认初始配置</div>
+        <div class="step-desc">确认无误后点击「完成配置」进入控制台</div>
 
         <div class="summary-card">
           <div class="summary-title">配置摘要</div>
           <div class="summary-row">
-            <span>提供商</span>
-            <span>{{ providers.find((p) => p.value === provider)?.label || provider }}</span>
+            <span>接入平台</span>
+            <span>{{ currentPlatform.label }}</span>
           </div>
           <div class="summary-row">
-            <span>API Key</span>
-            <span>{{ apiKey ? '****' + apiKey.slice(-4) : '(未填写)' }}</span>
+            <span>平台参数</span>
+            <span>{{ platformSummaryDetail }}</span>
           </div>
-          <div v-if="adminId" class="summary-row">
+          <div v-if="adminId.trim()" class="summary-row">
             <span>超级管理员 ID</span>
-            <span>{{ adminId }}</span>
+            <span>{{ adminId.trim() }}</span>
           </div>
           <div class="summary-row">
-            <span>OneBot 端口</span>
-            <span>{{ onebotPort }}</span>
+            <span>AI 模型</span>
+            <span v-if="skipLlm">暂不配置</span>
+            <span v-else
+              >{{ currentProvider.label }} /
+              {{ model.trim() || currentProvider.defaultModel }}</span
+            >
           </div>
+          <div v-if="!skipLlm && provider !== 'ollama'" class="summary-row">
+            <span>API Key</span>
+            <span>{{ apiKey.trim() ? '****' + apiKey.trim().slice(-4) : '(未填写)' }}</span>
+          </div>
+        </div>
+
+        <div v-if="platform !== 'onebot' && platform !== 'none'" class="hint-banner">
+          提示：你选择了 {{ currentPlatform.label }}，保存后在仪表盘点击「重启
+          Bot」即可启用该平台适配器。
         </div>
       </div>
 
@@ -311,11 +626,23 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 
       <!-- Navigation -->
       <div class="wizard-nav">
-        <button v-if="step > 1" class="btn btn-secondary" @click="prevStep">上一步</button>
-        <button v-else class="btn btn-ghost" :disabled="loading" @click="skipSetup">跳过</button>
+        <button v-if="step > 1" type="button" class="btn btn-secondary" @click="prevStep">
+          上一步
+        </button>
+        <button v-else type="button" class="btn btn-ghost" :disabled="loading" @click="skipSetup">
+          跳过引导
+        </button>
         <div class="spacer" />
-        <button v-if="step < totalSteps" class="btn btn-primary" @click="nextStep">下一步</button>
-        <button v-else class="btn btn-accent" :disabled="loading" @click="completeSetup">
+        <button v-if="step < totalSteps" type="button" class="btn btn-primary" @click="nextStep">
+          下一步
+        </button>
+        <button
+          v-else
+          type="button"
+          class="btn btn-accent"
+          :disabled="loading"
+          @click="completeSetup"
+        >
           <span v-if="loading" class="spin">↻</span>
           完成配置
         </button>
@@ -336,7 +663,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 
 .wizard-card {
   width: 100%;
-  max-width: 560px;
+  max-width: 580px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -345,7 +672,19 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 
 .wizard-header {
   text-align: center;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
+}
+
+.wizard-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wizard-brand-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 
 .wizard-logo {
@@ -362,7 +701,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 }
 
 .wizard-progress {
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
 .progress-bar {
@@ -400,11 +739,11 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 .step-desc {
   font-size: 13px;
   color: var(--text-muted);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   line-height: 1.6;
 }
 
-/* Provider Grid */
+/* Provider / Platform Grid */
 .provider-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -418,17 +757,29 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 }
 
 .provider-card {
-  padding: 14px;
+  text-align: left;
+  padding: 13px 14px;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.2s;
   background: rgba(15, 23, 42, 0.3);
+  color: inherit;
+  font-family: inherit;
+}
+
+.provider-card.span-full {
+  grid-column: 1 / -1;
 }
 
 .provider-card:hover {
   border-color: var(--blue);
   background: rgba(56, 189, 248, 0.05);
+}
+
+.provider-card:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .provider-card.selected {
@@ -449,9 +800,31 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
   color: var(--text-muted);
 }
 
+.platform-fields {
+  margin-top: 16px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.skip-llm-row {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+
 /* Form */
 .form-group {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .form-label {
@@ -510,7 +883,7 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
 
 /* Summary */
 .summary-card {
-  margin-top: 20px;
+  margin-top: 8px;
   padding: 16px;
   background: rgba(15, 23, 42, 0.4);
   border: 1px solid var(--border-color);
@@ -528,12 +901,14 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 6px 0;
   font-size: 13px;
 }
 
 .summary-row span:first-child {
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .summary-row span:last-child {
@@ -541,6 +916,19 @@ const progressPercent = computed(() => Math.round((step.value / totalSteps) * 10
   font-weight: 500;
   font-family: var(--font-mono);
   font-size: 12px;
+  text-align: right;
+  word-break: break-all;
+}
+
+.hint-banner {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 /* Error */
