@@ -256,3 +256,71 @@ async def test_help_hint_points_to_whoami(bot):
     assert "另有 3 条" in text
     assert "/whoami" in text
     assert str(NORMAL_ID) not in text, "身份码仍出现在 /help 里"
+
+
+async def test_help_image_cache_reuses_and_invalidates(bot, tmp_path):
+    """连续查 /help 命中快照缓存不重复渲染；文件被删后自动重建"""
+    await bot.plugin_manager.load_builtin(bot)
+    plugin = bot.plugin_manager.get("help")
+
+    render_calls = 0
+
+    class _FakeRenderer:
+        def is_supported(self) -> bool:
+            return True
+
+        async def render_html(self, html: str, **kwargs):
+            nonlocal render_calls
+            render_calls += 1
+            p = tmp_path / f"help-{render_calls}.png"
+            p.write_bytes(b"png-bytes")
+            return p
+
+    bot.html_renderer = _FakeRenderer()
+    collected = await plugin._collect(_ctx("", user_id=ADMIN_ID), "")
+    assert collected is not None
+
+    first = await plugin._try_render_help_image(collected)
+    second = await plugin._try_render_help_image(collected)
+    assert first == second
+    assert render_calls == 1
+
+    # 模拟缓存文件被清理：下次应重新渲染
+    for seg in first or []:
+        (tmp_path / seg["data"]["file"]).unlink(missing_ok=True)
+    third = await plugin._try_render_help_image(collected)
+    assert third is not None
+    assert render_calls == 2
+
+
+async def test_imagegen_returns_v12_segment_for_url_and_b64(bot, monkeypatch):
+    """imagegen 返回标准 v12 image 消息段，并兼容 url 与 b64_json 两种响应"""
+    import sys
+    from types import SimpleNamespace
+
+    await bot.plugin_manager.load_builtin(bot)
+    plugin = bot.plugin_manager.get("imagegen")
+    bot.config.image = SimpleNamespace(enabled=True, api_key="sk-img", api_url="", model="dall-e-3")
+
+    next_resp = SimpleNamespace(data=[{"url": "https://img.example/a.png"}])
+
+    async def _fake_gen(**kwargs):
+        return next_resp
+
+    monkeypatch.setitem(sys.modules, "litellm", SimpleNamespace(aimage_generation=_fake_gen))
+
+    ctx = _ctx("/image cat", user_id=NORMAL_ID)
+    ctx.args = "cat"
+    res_url = await plugin._cmd_image(ctx)
+    assert res_url == [
+        {
+            "type": "image",
+            "data": {"file_id": "https://img.example/a.png", "file": "https://img.example/a.png"},
+        }
+    ]
+
+    next_resp = SimpleNamespace(data=[SimpleNamespace(url="", b64_json="aW1n")])
+    res_b64 = await plugin._cmd_image(ctx)
+    assert res_b64 == [
+        {"type": "image", "data": {"file_id": "base64://aW1n", "file": "base64://aW1n"}}
+    ]

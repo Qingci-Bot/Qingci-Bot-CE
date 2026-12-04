@@ -24,8 +24,11 @@ matcher.permission 过滤出当前用户可见的命令后格式化输出。
 """
 
 import asyncio
+import hashlib
 import logging
+import time
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from ...base import PluginBase
@@ -60,6 +63,9 @@ _IMAGE_MAX_HEIGHT = 4000
 _TEXT_FOLD_LIMIT = 40
 # 渲染临时文件延迟清理秒数（消息发送完成后清理，防磁盘残留）
 _TMP_RETENTION = 300
+# 渲染图片短缓存 TTL（秒，远小于 _TMP_RETENTION 确保缓存期内文件未被清理）与条目上限
+_CACHE_TTL = 60.0
+_CACHE_MAX_ENTRIES = 16
 # 渲染单次超时秒数
 _RENDER_TIMEOUT = 30.0
 # 高度估算单行余量（px）：行高略大于字号，避免内容被裁剪
@@ -78,6 +84,11 @@ class HelpPlugin(PluginBase):
     author = "Qingci-Bot CE"
     description = "显示可用命令列表"
     category = "工具"
+
+    def __init__(self) -> None:
+        super().__init__()
+        # 快照哈希 → (过期单调时间戳, [图片路径, ...])；多人群聊连续查 /help 避免重复渲染
+        self._image_cache: dict[str, tuple[float, list[str]]] = {}
 
     async def on_load(self):
         logger.info("帮助插件已加载")
@@ -156,13 +167,14 @@ class HelpPlugin(PluginBase):
         return found
 
     async def on_unload(self):
+        self._image_cache.clear()
         logger.info("帮助插件已卸载")
 
     async def _cmd_help(self, ctx: MatcherContext) -> str | list[dict]:
         """列出当前用户有权限使用的命令，按插件分组；`/help <插件|分类|命令>` 筛选"""
         assert self.bot is not None  # 运行时由 on_bot_connect 注入，仅类型收缩
         target = (ctx.args or "").strip().lower()
-        plugin_commands = await self._collect(ctx, target)
+        plugin_commands, hidden = await self._collect_with_hidden(ctx, target)
 
         if plugin_commands is None:
             hint = f"与「{target}」相关的" if target else ""
@@ -171,48 +183,54 @@ class HelpPlugin(PluginBase):
         image = await self._try_render_help_image(plugin_commands)
         if image is not None:
             # 图片里放不下「还有几条你没权限」，用追加文本段补一句
-            extra = self._hidden_hint(ctx)
+            extra = self._hidden_hint(ctx, hidden=hidden)
             return [*image, extra] if extra else image
 
         text = self._build_help_text(plugin_commands)
-        hint = self._hidden_hint_text(ctx)
+        hint = self._hidden_hint_text(ctx, hidden=hidden)
         return f"{text}\n\n{hint}" if hint else text
 
-    def _hidden_hint_text(self, ctx: MatcherContext) -> str:
+    def _hidden_hint_text(self, ctx: MatcherContext, *, hidden: int | None = None) -> str:
         """被权限过滤掉的命令提示文案（无隐藏命令时返回空串）
 
         只列可见命令时用户会以为「命令就这么几条」。这里只说明「还有多少条」
         以及去哪里查身份——身份识别码本身已由 /whoami 承担，帮助信息不该兼任
         身份查询（用户按 /help 找授权方式，等于在帮助里找自己的 ID）。
         """
-        hidden = getattr(self, "_hidden_by_permission", 0)
-        if hidden <= 0:
+        count = getattr(self, "_hidden_by_permission", 0) if hidden is None else hidden
+        if count <= 0:
             return ""
         return (
-            f"另有 {hidden} 条命令需要更高权限，未列出。\n"
+            f"另有 {count} 条命令需要更高权限，未列出。\n"
             "发 /whoami 查看自己的身份识别码与当前权限等级。"
         )
 
-    def _hidden_hint(self, ctx: MatcherContext) -> dict | None:
+    def _hidden_hint(self, ctx: MatcherContext, *, hidden: int | None = None) -> dict | None:
         """同 :meth:`_hidden_hint_text`，但包装成消息段（供图片路径追加）"""
-        text = self._hidden_hint_text(ctx)
+        text = self._hidden_hint_text(ctx, hidden=hidden)
         return {"type": "text", "data": {"text": text}} if text else None
 
     # ---- 收集 ----
 
     async def _collect(self, ctx: MatcherContext, target: str) -> dict[str, dict] | None:
+        """收集当前用户可见命令（兼容签名，仅返回命令映射）"""
+        plugin_commands, _ = await self._collect_with_hidden(ctx, target)
+        return plugin_commands
+
+    async def _collect_with_hidden(
+        self, ctx: MatcherContext, target: str
+    ) -> tuple[dict[str, dict] | None, int]:
         """收集当前用户可见命令（含 hidden_in_help 过滤与 target 筛选）
 
-        返回 插件名 → {category, description, commands: [(cmd, aliases, desc)]}；
-        无可见命令/无命中时返回 None。
+        返回 ``(插件名 → {category, description, commands}, 权限过滤数)``；
+        无可见命令/无命中时首项返回 None。
         """
         assert self.bot is not None
         event = ctx.raw_event or {}
         plugin_commands: dict[str, dict] = {}
         seen: set[str] = set()
-        # 因权限被过滤掉的命令数：由 _cmd_help 附在输出末尾，避免用户误以为
-        # 「命令就这么几条」（非 OneBot 平台尤其常见，身份是 openid 而非 QQ 号）
-        self._hidden_by_permission = 0
+        # 使用局部计数避免并发 /help 互相覆盖实例属性；末尾同步回实例属性兼容旧单测
+        hidden_by_permission = 0
 
         for matcher in self.bot.plugin_manager.all_matchers():
             meta = matcher.meta or {}
@@ -229,7 +247,7 @@ class HelpPlugin(PluginBase):
                 logger.warning(f"帮助权限检查异常: command={cmd}", exc_info=True)
                 visible = False
             if not visible:
-                self._hidden_by_permission = getattr(self, "_hidden_by_permission", 0) + 1
+                hidden_by_permission += 1
                 continue
             seen.add(cmd)
 
@@ -259,7 +277,8 @@ class HelpPlugin(PluginBase):
             subs = self._normalize_subcommands(meta.get("subcommand_help"))
             plugin_commands[plugin_name]["commands"].append((cmd, aliases, desc, subs))
 
-        return plugin_commands or None
+        self._hidden_by_permission = hidden_by_permission
+        return (plugin_commands or None), hidden_by_permission
 
     @staticmethod
     def _normalize_subcommands(raw: Any) -> list[tuple[str, str]]:
@@ -300,12 +319,22 @@ class HelpPlugin(PluginBase):
         if renderer is None or not getattr(renderer, "is_supported", lambda: False)():
             return None
         chunks = self._chunk_plugins(self._sorted_plugins(plugin_commands))
+        rendered_inputs = [
+            (self._build_help_html(chunk), self._estimate_chunk_height(chunk)) for chunk in chunks
+        ]
+        cache_key = self._hash_render_inputs(rendered_inputs)
+        now = time.monotonic()
+        cached = self._image_cache.get(cache_key)
+        if cached is not None:
+            expires_at, paths = cached
+            if now < expires_at and paths and all(Path(p).is_file() for p in paths):
+                return [{"type": "image", "data": {"file": p}} for p in paths]
+            self._image_cache.pop(cache_key, None)
 
         segments: list[dict] = []
+        rendered_paths: list[str] = []
         try:
-            for chunk in chunks:
-                html = self._build_help_html(chunk)
-                height = self._estimate_chunk_height(chunk)
+            for html, height in rendered_inputs:
                 path = await renderer.render_html(
                     html,
                     width=_IMAGE_WIDTH,
@@ -313,12 +342,29 @@ class HelpPlugin(PluginBase):
                     image_format="png",
                     timeout=_RENDER_TIMEOUT,
                 )
-                segments.append({"type": "image", "data": {"file": str(path)}})
+                path_str = str(path)
+                rendered_paths.append(path_str)
+                segments.append({"type": "image", "data": {"file": path_str}})
                 self._schedule_cleanup(path)
         except Exception:
             logger.debug("帮助命令渲染失败，回退文本", exc_info=True)
             return None
+        if rendered_paths:
+            if len(self._image_cache) >= _CACHE_MAX_ENTRIES:
+                self._image_cache.pop(next(iter(self._image_cache)))
+            self._image_cache[cache_key] = (now + _CACHE_TTL, rendered_paths)
         return segments or None
+
+    @staticmethod
+    def _hash_render_inputs(rendered_inputs: list[tuple[str, int]]) -> str:
+        """按每张图的 HTML 与高度生成内容指纹（命令/权限/插件变化自动失效）"""
+        h = hashlib.sha256()
+        for html, height in rendered_inputs:
+            h.update(str(height).encode("ascii"))
+            h.update(b"\x00")
+            h.update(html.encode("utf-8"))
+            h.update(b"\x01")
+        return h.hexdigest()
 
     @classmethod
     def _chunk_plugins(cls, sorted_plugins: list[tuple[str, dict]]) -> list[list[tuple[str, dict]]]:

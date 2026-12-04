@@ -44,10 +44,10 @@ class KnowledgePlugin(PluginBase):
                     description="知识库管理",
                 )(self._cmd_kb),
                 {
-                    "add <内容>": "添加一条知识",
-                    "list": "列出已收录条目",
-                    "search <关键词>": "检索",
-                    "remove <#编号>": "删除一条",
+                    "add <名称> <内容>": "添加一篇知识文档",
+                    "list": "列出已收录文档",
+                    "search <关键词>": "检索知识库",
+                    "remove <名称>": "删除指定文档",
                     "reload": "重新加载知识库文件",
                 },
             )
