@@ -143,12 +143,15 @@ def test_build_help_html_escapes_injection():
 
 
 def test_chunk_plugins_splits_oversize():
-    """单插件命令过多 → 内部拆分为多份（同插件名），每份高度不超预算"""
+    """单插件命令过多 → 内部拆分为多份（同插件名），双列排版下每页高度不超预算"""
+    from bot.plugin.builtin.help import _IMAGE_MAX_HEIGHT
+
     commands = [(f"cmd{i}", [], "", []) for i in range(200)]
     groups = [("huge", {"category": "", "description": "", "commands": commands})]
     chunks = HelpPlugin._chunk_plugins(groups)
     assert len(chunks) >= 2
-    assert all(len(chunk) == 1 for chunk in chunks)
+    assert all(1 <= len(chunk) <= 2 for chunk in chunks)
+    assert all(HelpPlugin._estimate_chunk_height(c) <= _IMAGE_MAX_HEIGHT for c in chunks)
     total_rows = sum(len(info["commands"]) for c in chunks for _, info in c)
     assert total_rows == 200
 

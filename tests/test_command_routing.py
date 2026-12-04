@@ -264,6 +264,7 @@ async def test_help_image_cache_reuses_and_invalidates(bot, tmp_path):
     plugin = bot.plugin_manager.get("help")
 
     render_calls = 0
+    seen_kwargs: list[dict] = []
 
     class _FakeRenderer:
         def is_supported(self) -> bool:
@@ -272,6 +273,7 @@ async def test_help_image_cache_reuses_and_invalidates(bot, tmp_path):
         async def render_html(self, html: str, **kwargs):
             nonlocal render_calls
             render_calls += 1
+            seen_kwargs.append({"html": html, **kwargs})
             p = tmp_path / f"help-{render_calls}.png"
             p.write_bytes(b"png-bytes")
             return p
@@ -284,13 +286,24 @@ async def test_help_image_cache_reuses_and_invalidates(bot, tmp_path):
     second = await plugin._try_render_help_image(collected)
     assert first == second
     assert render_calls == 1
+    assert seen_kwargs[0]["full_page"] is True
+    assert seen_kwargs[0]["device_scale_factor"] == 2.0
+    assert seen_kwargs[0]["width"] == 1040
+    assert "two-col" in seen_kwargs[0]["html"]
+
+    # 单插件筛选走单列 720px 居中卡片，不留右侧空白
+    single = await plugin._collect(_ctx("memory", user_id=ADMIN_ID), "memory")
+    assert single is not None
+    await plugin._try_render_help_image(single)
+    assert seen_kwargs[-1]["width"] == 720
+    assert "grid single" in seen_kwargs[-1]["html"]
 
     # 模拟缓存文件被清理：下次应重新渲染
     for seg in first or []:
         (tmp_path / seg["data"]["file"]).unlink(missing_ok=True)
     third = await plugin._try_render_help_image(collected)
     assert third is not None
-    assert render_calls == 2
+    assert render_calls == 3
 
 
 async def test_imagegen_returns_v12_segment_for_url_and_b64(bot, monkeypatch):

@@ -225,6 +225,25 @@ async def test_render_scale_factor_from_config(monkeypatch):
     assert renderer._browser.pages[1].new_page_kwargs["device_scale_factor"] == 1.0
 
 
+async def test_render_full_page_omits_clip(tmp_path, monkeypatch):
+    """full_page=True 时截图启用 full_page 且不传固定 clip，避免内容被底部裁切"""
+    install_fake_playwright(monkeypatch)
+    renderer = make_renderer()
+
+    await renderer.render_html(
+        "<html><body>long</body></html>",
+        tmp_path / "full.png",
+        width=1040,
+        height=600,
+        image_format="png",
+        full_page=True,
+    )
+    page = renderer._browser.pages[0]
+    assert page.screenshot_kwargs["full_page"] is True
+    assert "clip" not in page.screenshot_kwargs
+    await renderer.close()
+
+
 # ──────────────────────────────────────────────────────────────────
 # 超时与异常
 # ──────────────────────────────────────────────────────────────────
