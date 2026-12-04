@@ -21,11 +21,13 @@
 
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, session } = require("electron");
 const { spawn, spawnSync } = require("child_process");
+const { Worker } = require("worker_threads");
 const net = require("net");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const crypto = require("crypto");
+const { startRenderServer } = require("./render_server");
 
 const RS = "\u001E"; // Record Separator，与 main.py --backend 的 READY 信号分隔符一致
 
@@ -120,20 +122,42 @@ function resolvePython() {
 }
 
 /**
- * 修正解压后后端产物的可执行权限（Linux / macOS）。
- *
- * 背景：adm-zip 在非 Windows 平台解压时不还原 zip 里的 Unix 权限位，
- * 一律按 0o666 落盘（见其 util/utils.js 的 chmod(path, attr || 0o666)）。
- * 结果是 PyInstaller 主程序解开后没有可执行位，spawn 直接 EACCES——
- * 表现为「启动失败：后端进程启动失败」，且日志里看不出是权限问题。
- *
- * 这里按 zip 清单逐项还原：entry.attr 的高 16 位是 Unix mode。
- * 若清单里没带（attribute 为 0，例如在 Windows 上打的包），退化为
- * 对主程序与 _internal 下常见二进制补 0755。
+ * 在 worker_threads 工作线程中解压 backend.zip（并在非 Windows 上单次遍历还原 Unix 权限位），
+ * 避免阻塞 Electron 主线程与启动页渲染，同时避免重复把几百 MB 归档读入内存两次。
  */
-function ensureBackendExecutable(dir) {
+function extractBackendInWorker(zipPath, dir) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, "extract_worker.js"), {
+      workerData: { zipPath, dir, isWin: process.platform === "win32" },
+    });
+    let settled = false;
+    worker.once("message", (msg) => {
+      settled = true;
+      resolve(msg || { ok: true, restored: 0 });
+    });
+    worker.once("error", (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+    worker.once("exit", (code) => {
+      if (!settled && code !== 0) {
+        settled = true;
+        reject(new Error(`解压工作线程异常退出（code=${code}）`));
+      }
+    });
+  });
+}
+
+/**
+ * 兜底修正解压后后端产物的可执行权限与 macOS quarantine 属性。
+ *
+ * Unix 权限位已在 extract_worker.js 解压阶段按 zip 清单逐项还原；
+ * 若清单未携带权限（restored === 0），此处兜底补主程序 0755。
+ */
+function finalizeBackendPermissions(dir, restored) {
   if (process.platform === "win32") return;
-  const zipPath = path.join(process.resourcesPath, "backend.zip");
   const forceMode = (p, mode) => {
     try {
       fs.chmodSync(p, mode);
@@ -144,28 +168,11 @@ function ensureBackendExecutable(dir) {
     }
   };
 
-  let restored = 0;
-  try {
-    const AdmZip = require("adm-zip");
-    for (const entry of new AdmZip(zipPath).getEntries()) {
-      if (entry.isDirectory) continue;
-      const mode = (entry.attr >>> 16) & 0o777;
-      if (!mode) continue;
-      const target = path.join(dir, entry.entryName);
-      // 目录穿越防护：只允许落在解压根内
-      if (!path.resolve(target).startsWith(path.resolve(dir) + path.sep)) continue;
-      fs.chmodSync(target, mode);
-      if (mode & 0o111) restored++;
-    }
-  } catch (e) {
-    elog("[electron] 按 zip 清单还原权限失败，回退主程序补位:", String(e && e.message || e));
-  }
-
   if (restored > 0) {
     elog(`[electron] 已按清单还原 ${restored} 个可执行文件的权限位`);
   } else {
     // 兜底：清单无权限信息时，至少保证能启动
-    elog("[electron] zip 未携带权限位，回退为主程序 + 二进制补 0755");
+    elog("[electron] zip 未携带权限位，回退为主程序补 0755");
     forceMode(path.join(dir, BACKEND_EXE), 0o755);
   }
   // 无论哪条路径，最后都确保主程序可执行（幂等）
@@ -191,12 +198,11 @@ function ensureBackendExecutable(dir) {
 }
 
 /**
- * 首次启动时把 resources/backend.zip 解压到 userData/backend/<version>/。
+ * 首次启动时把 resources/backend.zip 异步解压到 dataHome/backend/<version>/。
  *
- * 已解压过（存在 .ready 标记且可执行文件在）则直接复用；否则解压并清理旧版本目录。
- * 解压是同步的——调用方需先显示启动页并让出一帧，避免用户看到白屏。
+ * 已解压过（存在 .ready 标记且可执行文件在）则直接复用；否则在工作线程中解压并清理旧版本目录。
  */
-function prepareBackend() {
+async function prepareBackend() {
   const version = app.getVersion();
   // 解压到数据目录下：这是几百 MB 的产物，应和实例数据放在一起，
   // 而不是散落在 userData 里（userData 只留 Electron 自己的缓存）。
@@ -214,24 +220,23 @@ function prepareBackend() {
     throw new Error(`后端归档缺失：${zipPath}`);
   }
 
-  elog("[electron] 首次启动，解压后端到", dir);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  const AdmZip = require("adm-zip");
-  new AdmZip(zipPath).extractAllTo(dir, true);
-  ensureBackendExecutable(dir);
+  elog("[electron] 首次启动，异步解压后端到", dir);
+  const { restored = 0 } = await extractBackendInWorker(zipPath, dir);
+  finalizeBackendPermissions(dir, restored);
   fs.writeFileSync(marker, version);
   backendRoot = dir;
 
-  // 升级后旧版本的解压目录不再需要，顺手清掉（失败不影响启动）
-  try {
-    for (const name of fs.readdirSync(base)) {
+  // 升级后旧版本的解压目录不再需要，异步后台清理（失败不影响启动）
+  fs.promises.readdir(base).then((entries) => {
+    for (const name of entries) {
       if (name === version) continue;
-      fs.rmSync(path.join(base, name), { recursive: true, force: true });
+      fs.promises.rm(path.join(base, name), { recursive: true, force: true }).catch((e) => {
+        elog("[electron] 清理旧后端目录失败（忽略）:", String(e));
+      });
     }
-  } catch (e) {
-    elog("[electron] 清理旧后端目录失败（忽略）:", String(e));
-  }
+  }).catch((e) => {
+    elog("[electron] 扫描旧后端目录失败（忽略）:", String(e));
+  });
   return dir;
 }
 
@@ -306,11 +311,7 @@ function acquireSingleInstance() {
     const server = net.createServer((sock) => {
       sock.on("data", (d) => {
         if (d.toString().trim() === "focus") {
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.show();
-            mainWindow.restore();
-            mainWindow.focus();
-          }
+          showOrCreateMainWindow({ focus: true });
         }
       });
     });
@@ -341,8 +342,10 @@ let backend = null; // spawned Python 子进程
 let backendRoot = null; // 打包形态下后端解压目录（prepareBackend 设置）
 let dataHome = null; // 实例数据根（安装时选定；独立于安装目录，卸载不删）
 let controlServer = null;
+let renderServer = null; // 本地 HTML 渲染桥接服务（复用 Electron 内置 Chromium）
 let isQuitting = false;
 let instanceMeta = null;
+let currentBackendPort = null; // 当前就绪后端端口（供窗口销毁后从托盘重建加载）
 let pendingRelaunchArgs = null; // 后端请求切实例时的目标启动参数（QINGCI_RELAUNCH 信号）
 let readyTimer = null;          // 后端就绪超时定时器
 let abnormalExitCount = 0;      // 连续异常退出计数（防抖）
@@ -390,6 +393,10 @@ function backendEnv() {
     } else {
       env.QINGCI_APP_DIR = path.dirname(app.getPath("exe"));
     }
+  }
+  if (renderServer) {
+    env.QINGCI_HTML_RENDER_URL = renderServer.url;
+    env.QINGCI_HTML_RENDER_TOKEN = renderServer.token;
   }
   return env;
 }
@@ -489,11 +496,12 @@ function makeWindow({ error = false } = {}) {
       preload: path.join(__dirname, "preload.js"),
     },
   });
-  // 点击关闭 = 隐藏驻留托盘（真正退出走托盘「退出」）
-  win.on("close", (e) => {
-    if (!isQuitting) {
-      e.preventDefault();
-      win.hide();
+  // 点击关闭 = 销毁窗口以释放渲染进程内存，仅保留轻量主进程与托盘
+  // （真正退出走托盘「退出」；若尚未建托盘如启动失败页，则关窗直接退出避免无头残留）
+  win.on("close", () => {
+    if (!isQuitting && !tray) {
+      isQuitting = true;
+      app.quit();
     }
   });
   win.on("closed", () => {
@@ -645,8 +653,31 @@ function showBootWindow() {
 }
 
 function loadAppURL(win, port) {
+  currentBackendPort = port;
   win.loadURL(`http://${instanceMeta.host}:${port}/ui`);
   win.show();
+}
+
+/**
+ * 显示主窗口；若此前关闭窗口退到托盘已销毁渲染进程，则按当前后端状态重建窗口。
+ */
+function showOrCreateMainWindow({ focus = true } = {}) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    if (focus) mainWindow.focus();
+    return mainWindow;
+  }
+  let win;
+  if (currentBackendPort && instanceMeta) {
+    win = makeWindow();
+    mainWindow = win;
+    loadAppURL(win, currentBackendPort);
+  } else {
+    win = showBootWindow();
+  }
+  if (focus) win.focus();
+  return win;
 }
 
 function launchError(msg) {
@@ -684,7 +715,7 @@ function showTray() {
   tray = new Tray(icon);
   tray.setToolTip("Qingci-Bot CE");
   const menu = Menu.buildFromTemplate([
-    { label: "显示窗口", click: () => { if (mainWindow) { mainWindow.show(); mainWindow.restore(); } } },
+    { label: "显示窗口", click: () => { showOrCreateMainWindow({ focus: true }); } },
     { type: "separator" },
     {
       label: "退出",
@@ -695,7 +726,7 @@ function showTray() {
     },
   ]);
   tray.setContextMenu(menu);
-  tray.on("click", () => { if (mainWindow) { mainWindow.show(); mainWindow.restore(); } });
+  tray.on("click", () => { showOrCreateMainWindow({ focus: true }); });
 }
 
 /**
@@ -854,6 +885,7 @@ function handleRelaunch(args) {
   }
 
   // 新后端就绪后刷新窗口到新实例端口
+  currentBackendPort = null;
   const prevHandler = onBackendReadyHandler;
   onBackendReadyHandler = (port) => {
     instanceMeta.port = port;
@@ -913,7 +945,7 @@ app.whenReady().then(async () => {
       recoverStashIfNeeded(dataHome); // 先救暂存，再迁移旧位置
       migrateLegacyInstances(dataHome);
       cleanupLegacyUserData();
-      prepareBackend();
+      await prepareBackend();
     }
 
     const { isPrimary, meta, server } = await acquireSingleInstance();
@@ -930,6 +962,13 @@ app.whenReady().then(async () => {
     // 打包形态的启动页已在解压前创建，避免重复建窗
     if (isDev()) showBootWindow();
     showTray();
+    // 启动本地 HTML 渲染桥接服务（复用 Electron 内置 Chromium，避免桌面包再捆绑 Playwright 浏览器）
+    try {
+      renderServer = await startRenderServer();
+      elog("[electron] 本地 HTML 渲染服务就绪:", renderServer.url);
+    } catch (e) {
+      elog("[electron] 启动本地 HTML 渲染服务失败（将回退后端 Playwright）:", String((e && e.message) || e));
+    }
     startBackend();
 
     // 后端就绪后加载真实 UI（复用启动窗口）
@@ -956,6 +995,9 @@ app.on("will-quit", () => {
   if (controlServer) {
     try { controlServer.close(); } catch (e) { /* ignore */ }
   }
+  if (renderServer) {
+    try { renderServer.close(); } catch (e) { /* ignore */ }
+  }
   if (tray) tray.destroy();
 });
 app.on("window-all-closed", () => {
@@ -963,5 +1005,5 @@ app.on("window-all-closed", () => {
   if (isQuitting) app.quit();
 });
 app.on("activate", () => {
-  if (mainWindow) { mainWindow.show(); mainWindow.restore(); }
+  showOrCreateMainWindow({ focus: true });
 });

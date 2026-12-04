@@ -65,19 +65,18 @@ sdk_datas, sdk_binaries, sdk_hiddenimports = collect_all('qingci_plugin_sdk')
 # 运行时经 PLAYWRIGHT_BROWSERS_PATH（见 main.py）定位
 pw_datas, pw_binaries, pw_hiddenimports = collect_all('playwright')
 
-# 内嵌 pip：打包模式下自动安装外部插件依赖（bot/plugin/deps.py 走
-# pip._internal）到实例 deps 目录，需随产物整体收集 pip 及其 vendored 依赖
-pip_datas, pip_binaries, pip_hiddenimports = collect_all('pip')
-
 # 内嵌 uv：打包模式下优先用 uv 子进程安装外部插件依赖（比 pip 更快、更干净）。
 # uv 是独立二进制而非 Python 模块，用 datas 打进 _MEIPASS，运行时由
-# bot/plugin/deps.py 经 sys._MEIPASS 定位并作为子进程调用；缺失则回退内嵌 pip。
+# bot/plugin/deps.py 经 sys._MEIPASS 定位并作为子进程调用；仅当构建机无 uv 时
+# 才回退整包收集 pip（避免双包管理器冗余，减少数百个 vendored 文件与十余 MB 体积）。
 _uv_exe = shutil.which("uv")
 uv_datas = [(_uv_exe, ".")] if _uv_exe else []
 if _uv_exe:
-    print(f"[spec] bundling uv -> {_uv_exe}")
+    print(f"[spec] bundling uv -> {_uv_exe} (skipping redundant pip)")
+    pip_datas, pip_binaries, pip_hiddenimports = [], [], []
 else:
-    print("[spec] WARNING: uv not found on PATH; plugin deps will fall back to bundled pip")
+    print("[spec] WARNING: uv not found on PATH; bundling pip as fallback")
+    pip_datas, pip_binaries, pip_hiddenimports = collect_all('pip')
 
 # 插件自带 Web 页面（静态文件）：register_page 会在运行时按「插件模块同级 web/」
 # 探测目录，冻结后必须让这个目录真实存在于产物里，否则「记忆星图」入口点开是空白。
@@ -173,6 +172,10 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
+# Linux 下开启 strip 剥离 .so 扩展（pyarrow/lancedb/cryptography 等）调试符号以减小包体；
+# Windows 默认无 strip 工具，macOS 剥离可能破坏已签名的 Mach-O，故仅 Linux 开启。
+_STRIP = sys.platform.startswith('linux')
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -181,7 +184,7 @@ exe = EXE(
     name='qingci-bot-ce',
     debug=False,
     bootloader_ignore_signals=False,
-    strip=False,
+    strip=_STRIP,
     upx=False,
     console=False,       # console=True 便于查看日志；改 False 可去掉控制台窗口
     icon=_ICON if os.path.exists(_ICON) else None,
@@ -191,7 +194,7 @@ coll = COLLECT(
     exe,
     a.binaries,
     a.datas,
-    strip=False,
+    strip=_STRIP,
     upx=False,
     name='qingci-bot-ce',
 )

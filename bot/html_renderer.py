@@ -12,11 +12,13 @@
   浏览器未下载或 `render.enabled` 关闭时渲染能力不可用：`render_html()`
   抛出 `HtmlRenderUnavailableError`，调用方应回退（如纯文本签到），
   框架启动不受影响。
-- 浏览器实例惰性创建并复用（进程内单例），Bot 停止时经 `close()` 关闭；
+- 浏览器实例惰性创建并复用（进程内单例），空闲超过 `render.idle_timeout`
+  （默认 300 秒）后自动关闭释放内存，Bot 停止时经 `close()` 兜底关闭；
   `close()` 幂等，从未使用过渲染器时为零开销。
-- 能力探测 `probe()` 实际启动一次浏览器验证可用性并缓存结果，供
-  `GET /api/bot/status` 的 `render` 字段与插件侧 `bot.html_renderer`
-  查询；探测失败仅记日志，不阻断启动。
+- 能力探测 `probe()` 实际启动一次浏览器验证可用性并缓存结果，验证后若无
+  活跃渲染立即关闭浏览器（避免启动即常驻吃内存），供 `GET /api/bot/status`
+  的 `render` 字段与插件侧 `bot.html_renderer` 查询；探测失败仅记日志，
+  不阻断启动。
 - 渲染统一 `wait_until="load"` 并注入禁用 CSS 动画/过渡的样式（与 T2I
   服务 `animations: disabled` 语义对齐）；截图范围即 viewport 区域，
   `device_scale_factor` 控制输出清晰度。
@@ -30,6 +32,8 @@ import os
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
+
+import httpx
 
 from .errors import HtmlRenderError  # noqa: F401  # 错误基类唯一定义在 bot/errors.py，此处 re-export 兼容既有导入
 
@@ -79,6 +83,18 @@ def _import_async_playwright() -> Any:
     return async_playwright
 
 
+def _external_render_endpoint() -> tuple[str, str] | None:
+    """读取外部 HTML 渲染桥接配置（如 Electron 桌面壳提供的本地渲染服务）。
+
+    返回 ``(url, token)`` 或 ``None``；必须同时配置 URL 与 Token 才启用。
+    """
+    url = os.environ.get("QINGCI_HTML_RENDER_URL", "").strip()
+    token = os.environ.get("QINGCI_HTML_RENDER_TOKEN", "").strip()
+    if url and token:
+        return url, token
+    return None
+
+
 class HtmlRenderer:
     """HTML → 图片渲染服务（进程内单例，惰性启动浏览器）
 
@@ -95,6 +111,8 @@ class HtmlRenderer:
         # 浏览器生命周期互斥：防止 _ensure_browser 双启动 / 句柄覆盖 / close 互踩
         # （独立于 _probe_lock；probe 内部会调用 _ensure_browser，二者职责不同）
         self._browser_lock = asyncio.Lock()
+        self._idle_task: asyncio.Task[None] | None = None
+        self._active_renders: int = 0
 
     # ============ 配置 / 状态 ============
 
@@ -103,8 +121,8 @@ class HtmlRenderer:
         return self._config
 
     def is_supported(self) -> bool:
-        """playwright 包是否可导入（快检，不启动浏览器）"""
-        return _import_async_playwright() is not None
+        """是否存在可用的渲染后端（外部桌面桥接或本地 playwright 包；快检，不启动浏览器）"""
+        return _external_render_endpoint() is not None or _import_async_playwright() is not None
 
     def status_info(self) -> dict[str, Any]:
         """同步状态快照（供 /api/bot/status 与插件查询）"""
@@ -122,28 +140,43 @@ class HtmlRenderer:
         return info
 
     async def probe(self) -> dict[str, Any]:
-        """实际探测渲染能力（启动一次浏览器验证），结果缓存供状态查询"""
+        """实际探测渲染能力（优先外部桌面桥接，否则启动一次浏览器验证），结果缓存供状态查询"""
         async with self._probe_lock:
             if self._probe is not None:
                 return dict(self._probe)
+            playwright_installed = _import_async_playwright() is not None
             result: dict[str, Any] = {
-                "playwright_installed": self.is_supported(),
+                "playwright_installed": playwright_installed,
                 "available": False,
                 "reason": "",
                 "checked": True,
             }
-            if not self.is_supported():
+            external = _external_render_endpoint()
+            if external is not None:
+                if await self._probe_external(*external):
+                    result["available"] = True
+                    self._probe = result
+                    return dict(result)
+                logger.warning("外部 HTML 渲染桥接探测失败，尝试回退本地 Playwright")
+
+            if not playwright_installed:
                 result["reason"] = (
                     "playwright 未安装，可用 `uv pip install 'qingci-bot-ce[render]'` "
                     "与 `playwright install chromium` 启用 HTML 渲染"
                 )
             else:
+                was_running = self._browser is not None
                 try:
                     await self._ensure_browser()
                     result["available"] = True
                 except Exception as exc:
                     result["reason"] = f"{type(exc).__name__}: {exc}"
                     logger.warning(f"HTML 渲染能力探测失败: {result['reason']}")
+                else:
+                    # 仅由 probe 临时拉起且当前无活跃渲染时，立即释放浏览器，
+                    # 避免启动阶段就把 Chromium 常驻在内存里
+                    if not was_running and self._active_renders == 0:
+                        await self.close()
             self._probe = result
             return dict(result)
 
@@ -184,6 +217,22 @@ class HtmlRenderer:
         if timeout <= 0:
             raise ValueError("timeout 必须大于 0")
 
+        external = _external_render_endpoint()
+        if external is not None:
+            return await self._render_via_external(
+                *external,
+                html=html,
+                output_path=output_path,
+                fmt=fmt,
+                width=width,
+                height=height,
+                quality=quality,
+                scale=scale,
+                timeout=timeout,
+            )
+
+        self._cancel_idle_timer()
+        self._active_renders += 1
         try:
             browser = await self._ensure_browser()
             return await asyncio.wait_for(
@@ -210,9 +259,14 @@ class HtmlRenderer:
             logger.exception("HTML 渲染失败")
             await self.close()
             raise HtmlRenderError(f"HTML 渲染失败: {type(exc).__name__}: {exc}") from exc
+        finally:
+            self._active_renders -= 1
+            if self._active_renders == 0 and self._browser is not None:
+                self._schedule_idle_close()
 
     async def close(self) -> None:
         """关闭浏览器与 playwright 句柄（幂等；未使用过渲染器时零开销）"""
+        self._cancel_idle_timer()
         async with self._browser_lock:
             if self._browser is not None:
                 try:
@@ -228,6 +282,95 @@ class HtmlRenderer:
                 self._playwright = None
 
     # ============ 内部实现 ============
+
+    @staticmethod
+    async def _probe_external(url: str, token: str) -> bool:
+        """探测外部桌面渲染服务是否就绪"""
+        health_url = url.removesuffix("/render") + "/health"
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(
+                    health_url,
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+            return resp.status_code == 200
+        except Exception:
+            logger.debug("外部 HTML 渲染服务健康检查失败", exc_info=True)
+            return False
+
+    async def _render_via_external(
+        self,
+        url: str,
+        token: str,
+        *,
+        html: str,
+        output_path: str | Path | None,
+        fmt: str,
+        width: int,
+        height: int,
+        quality: int,
+        scale: float,
+        timeout: float,
+    ) -> Path:
+        """通过外部本地渲染桥接（如 Electron 内置 Chromium）将 HTML 渲染为图片"""
+        payload = {
+            "html": html,
+            "width": width,
+            "height": height,
+            "format": fmt,
+            "quality": quality,
+            "device_scale_factor": scale,
+            "timeout": timeout,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=timeout + 2.0) as client:
+                resp = await client.post(
+                    url,
+                    json=payload,
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+        except httpx.TimeoutException:
+            raise HtmlRenderTimeoutError(f"HTML 渲染超时（>{timeout}s）") from None
+        except Exception as exc:
+            logger.exception("外部 HTML 渲染请求失败")
+            raise HtmlRenderError(f"HTML 渲染失败: {type(exc).__name__}: {exc}") from exc
+
+        if resp.status_code == 504:
+            raise HtmlRenderTimeoutError(f"HTML 渲染超时（>{timeout}s）")
+        if resp.status_code != 200:
+            detail = resp.text[:300]
+            raise HtmlRenderError(f"HTML 渲染失败（HTTP {resp.status_code}）: {detail}")
+        return self._write_output(resp.content, output_path, fmt)
+
+    def _cancel_idle_timer(self) -> None:
+        """取消待执行的空闲关闭定时器（避免在自身协程内自取消）"""
+        task = self._idle_task
+        self._idle_task = None
+        if task is None or task.done():
+            return
+        try:
+            cur = asyncio.current_task()
+        except RuntimeError:
+            cur = None
+        if task is not cur:
+            task.cancel()
+
+    def _schedule_idle_close(self) -> None:
+        """渲染结束后启动空闲自动关闭定时器"""
+        self._cancel_idle_timer()
+        idle_timeout = self._config.idle_timeout
+        if idle_timeout <= 0 or self._browser is None:
+            return
+        self._idle_task = asyncio.create_task(self._idle_close_worker(idle_timeout))
+
+    async def _idle_close_worker(self, delay: float) -> None:
+        try:
+            await asyncio.sleep(delay)
+            if self._active_renders == 0 and self._browser is not None:
+                logger.debug(f"HTML 渲染浏览器空闲超过 {delay}s，自动关闭释放内存")
+                await self.close()
+        except asyncio.CancelledError:
+            return
 
     async def _ensure_browser(self) -> Any:
         """惰性启动并复用无头浏览器（_browser_lock 保证进程内单实例）"""

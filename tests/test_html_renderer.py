@@ -280,7 +280,7 @@ async def test_render_error_rebuilds_browser(tmp_path, monkeypatch):
 
 
 async def test_probe_cached_and_close(monkeypatch):
-    """probe 结果缓存；close 幂等且清理浏览器与 playwright 句柄"""
+    """probe 结果缓存，探测完成后立即释放浏览器避免常驻内存；close 幂等"""
     fake = install_fake_playwright(monkeypatch)
     renderer = make_renderer()
 
@@ -290,16 +290,52 @@ async def test_probe_cached_and_close(monkeypatch):
     assert first == second  # 缓存命中，不重复探测
     assert len(fake.instances) == 1
 
-    # 探测后浏览器已启动，可复用
-    assert renderer._browser is not None
-
-    await renderer.close()
+    # 探测后浏览器已自动关闭释放，不常驻吃内存
     assert renderer._browser is None
     assert renderer._playwright is None
     assert fake.instances[0].chromium.browser.closed is True
     assert fake.instances[0].stopped is True
 
     # 幂等：重复 close 无副作用
+    await renderer.close()
+
+
+async def test_idle_timeout_auto_closes_and_rebuilds(tmp_path, monkeypatch):
+    """渲染后空闲超过 idle_timeout 自动关闭浏览器，下次渲染透明重建"""
+    fake = install_fake_playwright(monkeypatch)
+    renderer = make_renderer(idle_timeout=0.05)
+
+    await renderer.render_html("<html>1</html>", tmp_path / "1.jpg")
+    assert renderer._browser is not None
+    assert len(fake.instances) == 1
+
+    # 等待超过空闲超时
+    await asyncio.sleep(0.12)
+    assert renderer._browser is None
+    assert renderer._playwright is None
+    assert fake.instances[0].chromium.browser.closed is True
+    assert fake.instances[0].stopped is True
+
+    # 再次渲染自动重建新实例
+    out = await renderer.render_html("<html>2</html>", tmp_path / "2.jpg")
+    assert out.read_bytes() == b"fake-image-bytes"
+    assert renderer._browser is not None
+    assert len(fake.instances) == 2
+
+    await renderer.close()
+
+
+async def test_idle_timeout_zero_disables_auto_close(tmp_path, monkeypatch):
+    """idle_timeout=0 时禁用空闲自动关闭，浏览器保持常驻直到显式 close"""
+    fake = install_fake_playwright(monkeypatch)
+    renderer = make_renderer(idle_timeout=0)
+
+    await renderer.render_html("<html>1</html>", tmp_path / "1.jpg")
+    assert renderer._idle_task is None
+    await asyncio.sleep(0.05)
+    assert renderer._browser is not None
+    assert fake.instances[0].chromium.browser.closed is False
+
     await renderer.close()
 
 
@@ -361,3 +397,150 @@ async def test_concurrent_ensure_and_close_consistent(monkeypatch):
     out = await renderer.render_html("<html>ok</html>")
     assert out.read_bytes() == b"fake-image-bytes"
     assert renderer._browser is not None
+    await renderer.close()
+
+
+# ──────────────────────────────────────────────────────────────────
+# 外部渲染桥接（桌面端 Electron 内置 Chromium）
+# ──────────────────────────────────────────────────────────────────
+
+
+class _FakeHttpxResponse:
+    def __init__(self, status_code: int, content: bytes = b"", text: str = ""):
+        self.status_code = status_code
+        self.content = content
+        self.text = text
+
+
+class _FakeAsyncClient:
+    """拦截 httpx.AsyncClient 的 GET/POST，便于测试外部渲染桥接"""
+
+    requests: list[tuple[str, str, dict, dict | None]] = []
+    next_get: _FakeHttpxResponse | Exception = _FakeHttpxResponse(200, b'{"ok":true}')
+    next_post: _FakeHttpxResponse | Exception = _FakeHttpxResponse(200, b"electron-jpeg-bytes")
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def get(self, url, headers=None):
+        type(self).requests.append(("GET", url, dict(headers or {}), None))
+        if isinstance(type(self).next_get, Exception):
+            raise type(self).next_get
+        return type(self).next_get
+
+    async def post(self, url, json=None, headers=None):
+        type(self).requests.append(("POST", url, dict(headers or {}), json))
+        if isinstance(type(self).next_post, Exception):
+            raise type(self).next_post
+        return type(self).next_post
+
+
+async def test_external_render_bridge_without_playwright(tmp_path, monkeypatch):
+    """未装 playwright 时，配置外部渲染桥接仍可探测并完成渲染"""
+    monkeypatch.setattr(hrm, "_import_async_playwright", lambda: None)
+    monkeypatch.setenv("QINGCI_HTML_RENDER_URL", "http://127.0.0.1:43210/render")
+    monkeypatch.setenv("QINGCI_HTML_RENDER_TOKEN", "secret-token")
+    _FakeAsyncClient.requests = []
+    _FakeAsyncClient.next_get = _FakeHttpxResponse(200, b'{"ok":true}')
+    _FakeAsyncClient.next_post = _FakeHttpxResponse(200, b"electron-jpeg-bytes")
+    monkeypatch.setattr(hrm.httpx, "AsyncClient", _FakeAsyncClient)
+
+    renderer = make_renderer()
+    assert renderer.is_supported() is True
+
+    probe = await renderer.probe()
+    assert probe["available"] is True
+    assert probe["playwright_installed"] is False
+    assert _FakeAsyncClient.requests[0][0] == "GET"
+    assert _FakeAsyncClient.requests[0][1] == "http://127.0.0.1:43210/health"
+    assert _FakeAsyncClient.requests[0][2]["Authorization"] == "Bearer secret-token"
+
+    out = tmp_path / "card.jpg"
+    path = await renderer.render_html("<html>hi</html>", out, width=640, height=480, quality=85)
+    assert path == out
+    assert out.read_bytes() == b"electron-jpeg-bytes"
+    method, url, headers, payload = _FakeAsyncClient.requests[1]
+    assert method == "POST"
+    assert url == "http://127.0.0.1:43210/render"
+    assert headers["Authorization"] == "Bearer secret-token"
+    assert payload is not None
+    assert payload["width"] == 640
+    assert payload["height"] == 480
+    assert payload["quality"] == 85
+
+
+async def test_external_render_bridge_timeout_and_error(tmp_path, monkeypatch):
+    """外部渲染超时（504 / httpx.TimeoutException）与 500 错误映射为对应领域异常"""
+    monkeypatch.setattr(hrm, "_import_async_playwright", lambda: None)
+    monkeypatch.setenv("QINGCI_HTML_RENDER_URL", "http://127.0.0.1:43210/render")
+    monkeypatch.setenv("QINGCI_HTML_RENDER_TOKEN", "secret-token")
+    monkeypatch.setattr(hrm.httpx, "AsyncClient", _FakeAsyncClient)
+
+    renderer = make_renderer()
+
+    _FakeAsyncClient.next_post = _FakeHttpxResponse(504, text="timeout")
+    with pytest.raises(HtmlRenderTimeoutError, match="超时"):
+        await renderer.render_html("<html>hi</html>", tmp_path / "a.jpg")
+
+    _FakeAsyncClient.next_post = hrm.httpx.ReadTimeout("timed out")
+    with pytest.raises(HtmlRenderTimeoutError, match="超时"):
+        await renderer.render_html("<html>hi</html>", tmp_path / "b.jpg")
+
+    _FakeAsyncClient.next_post = _FakeHttpxResponse(500, text="boom")
+    with pytest.raises(HtmlRenderError, match="HTTP 500"):
+        await renderer.render_html("<html>hi</html>", tmp_path / "c.jpg")
+
+
+async def test_external_probe_failure_falls_back_to_playwright(monkeypatch):
+    """外部渲染桥接探测失败时回退到本地 Playwright"""
+    fake = install_fake_playwright(monkeypatch)
+    monkeypatch.setenv("QINGCI_HTML_RENDER_URL", "http://127.0.0.1:43210/render")
+    monkeypatch.setenv("QINGCI_HTML_RENDER_TOKEN", "secret-token")
+    _FakeAsyncClient.next_get = _FakeHttpxResponse(503, text="down")
+    monkeypatch.setattr(hrm.httpx, "AsyncClient", _FakeAsyncClient)
+
+    renderer = make_renderer()
+    probe = await renderer.probe()
+    assert probe["available"] is True
+    assert probe["playwright_installed"] is True
+    assert len(fake.instances) == 1
+    assert renderer._browser is None  # 探测完仍立即释放
+
+
+def test_pack_backend_excludes_playwright_browser_by_default(tmp_path):
+    """pack_backend 默认跳过 ms-playwright 与 playwright driver，--include-browser 可保留"""
+    import importlib.util
+    import zipfile
+    from pathlib import Path
+
+    script_path = Path(__file__).resolve().parent.parent / "scripts" / "pack_backend.py"
+    spec = importlib.util.spec_from_file_location("pack_backend", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    pack = mod.pack
+
+    src = tmp_path / "onedir"
+    (src / "ms-playwright" / "chromium-123").mkdir(parents=True)
+    (src / "_internal" / "playwright" / "driver").mkdir(parents=True)
+    (src / "_internal" / "playwright" / "__init__.py").write_text("", encoding="utf-8")
+    (src / "ms-playwright" / "chromium-123" / "chrome").write_bytes(b"big")
+    (src / "_internal" / "playwright" / "driver" / "node").write_bytes(b"node")
+    (src / "qingci-bot-ce").write_bytes(b"exe")
+
+    out_default = tmp_path / "default.zip"
+    files, _ = pack(src, out_default)
+    assert files == 2
+    with zipfile.ZipFile(out_default) as zf:
+        names = set(zf.namelist())
+    assert names == {"qingci-bot-ce", "_internal/playwright/__init__.py"}
+
+    out_full = tmp_path / "full.zip"
+    files_full, _ = pack(src, out_full, include_browser=True)
+    assert files_full == 4
