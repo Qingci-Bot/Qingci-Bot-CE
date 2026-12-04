@@ -193,6 +193,7 @@ class HtmlRenderer:
         quality: int | None = None,
         device_scale_factor: float | None = None,
         timeout: float | None = None,
+        full_page: bool = False,
     ) -> Path:
         """渲染 HTML 为图片并写入文件，返回文件路径
 
@@ -229,6 +230,7 @@ class HtmlRenderer:
                 quality=quality,
                 scale=scale,
                 timeout=timeout,
+                full_page=full_page,
             )
 
         self._cancel_idle_timer()
@@ -245,6 +247,7 @@ class HtmlRenderer:
                     height=height,
                     quality=quality,
                     scale=scale,
+                    full_page=full_page,
                 ),
                 timeout=timeout,
             )
@@ -311,6 +314,7 @@ class HtmlRenderer:
         quality: int,
         scale: float,
         timeout: float,
+        full_page: bool = False,
     ) -> Path:
         """通过外部本地渲染桥接（如 Electron 内置 Chromium）将 HTML 渲染为图片"""
         payload = {
@@ -321,6 +325,7 @@ class HtmlRenderer:
             "quality": quality,
             "device_scale_factor": scale,
             "timeout": timeout,
+            "full_page": full_page,
         }
         try:
             async with httpx.AsyncClient(timeout=timeout + 2.0) as client:
@@ -407,6 +412,7 @@ class HtmlRenderer:
         height: int,
         quality: int,
         scale: float,
+        full_page: bool = False,
     ) -> Path:
         """在指定浏览器上完成一次渲染（页面生命周期在此方法内闭环）"""
         page = await browser.new_page(
@@ -417,9 +423,10 @@ class HtmlRenderer:
             await page.set_content(html + _ANIMATION_DISABLE_STYLE, wait_until="load")
             kwargs: dict[str, Any] = {
                 "type": fmt,
-                "full_page": False,
-                "clip": {"x": 0, "y": 0, "width": width, "height": height},
+                "full_page": full_page,
             }
+            if not full_page:
+                kwargs["clip"] = {"x": 0, "y": 0, "width": width, "height": height}
             if fmt == "jpeg":
                 kwargs["quality"] = quality
             data = await page.screenshot(**kwargs)

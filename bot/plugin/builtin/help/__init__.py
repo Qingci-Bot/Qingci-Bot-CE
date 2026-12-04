@@ -56,9 +56,11 @@ def _unhandled_command_rule() -> Rule:
     return Rule(_check)
 
 
-# 渲染图片宽度 / 单图最大高度（超出按插件拆图，防内容被裁剪）
-_IMAGE_WIDTH = 720
-_IMAGE_MAX_HEIGHT = 4000
+# 渲染图片宽度 / 单图最大高度（双列网格布局，超出按页拆图，配合 full_page=True 杜绝底部截断）
+_IMAGE_WIDTH = 1040
+_SINGLE_COL_WIDTH = 720
+_IMAGE_MAX_HEIGHT = 1600
+_IMAGE_SCALE = 2.0
 # 文本兜底：估算行数超过该阈值时折叠为仅命令名（不带描述/别名）
 _TEXT_FOLD_LIMIT = 40
 # 渲染临时文件延迟清理秒数（消息发送完成后清理，防磁盘残留）
@@ -68,12 +70,21 @@ _CACHE_TTL = 60.0
 _CACHE_MAX_ENTRIES = 16
 # 渲染单次超时秒数
 _RENDER_TIMEOUT = 30.0
-# 高度估算单行余量（px）：行高略大于字号，避免内容被裁剪
-_ROW_HEIGHT = 34
-# 子命令行更紧凑：它只是命令名的展开说明，不该和命令行同权
-_SUB_ROW_HEIGHT = 24
-_GROUP_HEADER = 60
-_GROUP_FOOTER = 40
+# 高度估算余量（仅用于分页分批，最终实际高度由渲染器 full_page 自适应）
+_ROW_HEIGHT = 44
+_SUB_ROW_HEIGHT = 26
+_GROUP_HEADER = 68
+_GROUP_FOOTER = 28
+_PAGE_CHROME_HEIGHT = 160
+
+# 分类徽章配色（对齐 Web UI 深海星空暗色主题）
+_CATEGORY_STYLES: dict[str, tuple[str, str, str]] = {
+    "管理": ("rgba(251, 191, 36, 0.14)", "#fbbf24", "rgba(251, 191, 36, 0.32)"),
+    "对话": ("rgba(56, 189, 248, 0.14)", "#38bdf8", "rgba(56, 189, 248, 0.32)"),
+    "记忆": ("rgba(192, 132, 252, 0.14)", "#c084fc", "rgba(192, 132, 252, 0.32)"),
+    "工具": ("rgba(52, 211, 153, 0.14)", "#34d399", "rgba(52, 211, 153, 0.32)"),
+}
+_DEFAULT_CATEGORY_STYLE = ("rgba(148, 163, 184, 0.14)", "#cbd5e1", "rgba(148, 163, 184, 0.28)")
 
 
 class HelpPlugin(PluginBase):
@@ -310,18 +321,33 @@ class HelpPlugin(PluginBase):
     # ---- 渲染成图片（方案 F） ----
 
     async def _try_render_help_image(self, plugin_commands: dict[str, dict]) -> list[dict] | None:
-        """尝试把命令列表渲染为 PNG 图片；能力不可用/失败返回 None（上层回退文本）
+        """尝试把命令列表渲染为高清 PNG 图片；能力不可用/失败返回 None（上层回退文本）
 
-        按插件拆图：估算总高超过单图预算时拆成多张；单插件命令过多时
-        该插件内部再拆子图。渲染产物为临时文件，安排延迟清理。
+        采用双列均衡卡片网格 + 分页预算 + ``full_page=True`` 真实高度自适应：
+        既避免单列竖图过长被 QQ/Telegram 压缩，也彻底杜绝估算高度偏小导致的底部截断。
         """
         renderer = getattr(self.bot, "html_renderer", None) if self.bot else None
         if renderer is None or not getattr(renderer, "is_supported", lambda: False)():
             return None
-        chunks = self._chunk_plugins(self._sorted_plugins(plugin_commands))
-        rendered_inputs = [
-            (self._build_help_html(chunk), self._estimate_chunk_height(chunk)) for chunk in chunks
-        ]
+        sorted_plugins = self._sorted_plugins(plugin_commands)
+        chunks = self._chunk_plugins(sorted_plugins)
+        total_pages = len(chunks)
+        total_plugins = len(sorted_plugins)
+        total_commands = sum(len(info["commands"]) for _, info in sorted_plugins)
+
+        rendered_inputs: list[tuple[str, int, int]] = []
+        for idx, chunk in enumerate(chunks, 1):
+            width = _SINGLE_COL_WIDTH if len(chunk) == 1 else _IMAGE_WIDTH
+            html = self._build_help_html(
+                chunk,
+                page=idx,
+                total_pages=total_pages,
+                total_plugins=total_plugins,
+                total_commands=total_commands,
+            )
+            height = self._estimate_chunk_height(chunk)
+            rendered_inputs.append((html, width, height))
+
         cache_key = self._hash_render_inputs(rendered_inputs)
         now = time.monotonic()
         cached = self._image_cache.get(cache_key)
@@ -334,13 +360,15 @@ class HelpPlugin(PluginBase):
         segments: list[dict] = []
         rendered_paths: list[str] = []
         try:
-            for html, height in rendered_inputs:
+            for html, width, height in rendered_inputs:
                 path = await renderer.render_html(
                     html,
-                    width=_IMAGE_WIDTH,
+                    width=width,
                     height=height,
                     image_format="png",
+                    device_scale_factor=_IMAGE_SCALE,
                     timeout=_RENDER_TIMEOUT,
+                    full_page=True,
                 )
                 path_str = str(path)
                 rendered_paths.append(path_str)
@@ -356,11 +384,11 @@ class HelpPlugin(PluginBase):
         return segments or None
 
     @staticmethod
-    def _hash_render_inputs(rendered_inputs: list[tuple[str, int]]) -> str:
-        """按每张图的 HTML 与高度生成内容指纹（命令/权限/插件变化自动失效）"""
+    def _hash_render_inputs(rendered_inputs: list[tuple[str, int, int]]) -> str:
+        """按每张图的 HTML 与尺寸生成内容指纹（命令/权限/插件变化自动失效）"""
         h = hashlib.sha256()
-        for html, height in rendered_inputs:
-            h.update(str(height).encode("ascii"))
+        for html, width, height in rendered_inputs:
+            h.update(f"{width}x{height}".encode("ascii"))
             h.update(b"\x00")
             h.update(html.encode("utf-8"))
             h.update(b"\x01")
@@ -368,23 +396,29 @@ class HelpPlugin(PluginBase):
 
     @classmethod
     def _chunk_plugins(cls, sorted_plugins: list[tuple[str, dict]]) -> list[list[tuple[str, dict]]]:
-        """按高度预算分批；单插件超预算时内部拆分为多份（同插件名）"""
+        """按双列高度预算分页；单插件超预算时内部拆分为多份（同插件名）"""
+        # 双列布局每页可容纳两列各 (_IMAGE_MAX_HEIGHT - _PAGE_CHROME_HEIGHT) 的高度
+        col_budget = max(400, _IMAGE_MAX_HEIGHT - _PAGE_CHROME_HEIGHT)
         chunks: list[list[tuple[str, dict]]] = []
         current: list[tuple[str, dict]] = []
-        current_h = 0
+        col_heights = [0, 0]
 
         def _add(group: tuple[str, dict]) -> None:
-            nonlocal current, current_h
+            nonlocal current, col_heights
             h = cls._estimate_group_height(group)
-            if current and current_h + h > _IMAGE_MAX_HEIGHT:
+            # 放入较矮的一列，若该列放不下则开新页
+            shorter = 0 if col_heights[0] <= col_heights[1] else 1
+            if current and col_heights[shorter] + h > col_budget:
                 chunks.append(current)
-                current, current_h = [], 0
+                current = []
+                col_heights = [0, 0]
+                shorter = 0
             current.append(group)
-            current_h += h
+            col_heights[shorter] += h
 
         for group in sorted_plugins:
-            if cls._estimate_group_height(group) > _IMAGE_MAX_HEIGHT:
-                for piece in cls._split_oversize_group(group):
+            if cls._estimate_group_height(group) > col_budget:
+                for piece in cls._split_oversize_group(group, col_budget):
                     _add(piece)
                 continue
             _add(group)
@@ -393,11 +427,13 @@ class HelpPlugin(PluginBase):
         return chunks
 
     @staticmethod
-    def _split_oversize_group(group: tuple[str, dict]) -> list[tuple[str, dict]]:
+    def _split_oversize_group(
+        group: tuple[str, dict], budget: int = _IMAGE_MAX_HEIGHT
+    ) -> list[tuple[str, dict]]:
         """单插件命令过多时拆分：每份预算内，复用同一插件名"""
         name, info = group
         rows = info["commands"]
-        per = max(1, (_IMAGE_MAX_HEIGHT - _GROUP_HEADER - _GROUP_FOOTER) // _ROW_HEIGHT)
+        per = max(1, (budget - _GROUP_HEADER - _GROUP_FOOTER) // _ROW_HEIGHT)
         pieces: list[tuple[str, dict]] = []
         for i in range(0, len(rows), per):
             sub = dict(info)
@@ -407,60 +443,185 @@ class HelpPlugin(PluginBase):
 
     @staticmethod
     def _estimate_group_height(group: tuple[str, dict]) -> int:
-        """单插件组估算高度：标题 + 每行命令 + 底部留白"""
+        """单插件组估算高度：标题 + 每行命令 + 子命令 + 底部留白"""
         rows = len(group[1]["commands"])
         subs = sum(len(cmd[3]) for cmd in group[1]["commands"] if len(cmd) > 3)
         return _GROUP_HEADER + rows * _ROW_HEIGHT + subs * _SUB_ROW_HEIGHT + _GROUP_FOOTER
 
     @staticmethod
     def _estimate_chunk_height(chunk: list[tuple[str, dict]]) -> int:
-        total = sum(HelpPlugin._estimate_group_height(g) for g in chunk)
-        return max(200, min(total, _IMAGE_MAX_HEIGHT))
+        if len(chunk) <= 1:
+            total = sum(HelpPlugin._estimate_group_height(g) for g in chunk)
+            return max(260, min(total + _PAGE_CHROME_HEIGHT, _IMAGE_MAX_HEIGHT))
+        col_h = [0, 0]
+        for g in chunk:
+            idx = 0 if col_h[0] <= col_h[1] else 1
+            col_h[idx] += HelpPlugin._estimate_group_height(g)
+        return max(320, min(max(col_h) + _PAGE_CHROME_HEIGHT, _IMAGE_MAX_HEIGHT))
 
-    @staticmethod
-    def _build_help_html(chunk: list[tuple[str, dict]]) -> str:
-        """构建 help 卡片 HTML（内联 CSS；命令名/描述/别名一律 escape 防注入）"""
-        cards: list[str] = []
-        for plugin_name, info in chunk:
-            rows: list[str] = []
-            for cmd, aliases, desc, subs in info["commands"]:
-                cells = [f'<span class="cmd">/{escape(cmd)}</span>']
-                if aliases:
-                    aliases_text = " / ".join(escape(a) for a in aliases)
-                    cells.append(f'<span class="aliases">({aliases_text})</span>')
-                if desc:
-                    cells.append(f'<span class="desc">{escape(desc)}</span>')
-                rows.append(f'<div class="row">{"".join(cells)}</div>')
-                # 子命令单独成行并缩进：既让「每个子命令能做什么」可见，
-                # 又不打断「一个插件一组」的分组结构
+    @classmethod
+    def _render_plugin_card_html(cls, plugin_name: str, info: dict) -> str:
+        """渲染单个插件的 HTML 卡片"""
+        cat = str(info.get("category") or "其他")
+        bg, fg, border = _CATEGORY_STYLES.get(cat, _DEFAULT_CATEGORY_STYLE)
+        badge_html = (
+            f'<span class="cat-badge" style="background:{bg};color:{fg};'
+            f'border-color:{border}">{escape(cat)}</span>'
+        )
+        pdesc = str(info.get("description") or "").strip()
+        pdesc_html = f'<div class="pdesc">{escape(pdesc)}</div>' if pdesc else ""
+
+        rows: list[str] = []
+        for cmd, aliases, desc, subs in info["commands"]:
+            alias_html = ""
+            if aliases:
+                alias_tags = "".join(f'<span class="alias">/{escape(a)}</span>' for a in aliases)
+                alias_html = f'<span class="aliases">{alias_tags}</span>'
+            desc_html = f'<div class="desc">{escape(desc)}</div>' if desc else ""
+            sub_html = ""
+            if subs:
+                sub_items = []
                 for sub_name, sub_desc in subs:
-                    sub_desc_html = (
-                        f'<span class="subdesc">{escape(sub_desc)}</span>' if sub_desc else ""
+                    sd = f'<span class="subdesc">{escape(sub_desc)}</span>' if sub_desc else ""
+                    sub_items.append(
+                        f'<div class="sub"><span class="subcmd">{escape(sub_name)}</span>{sd}</div>'
                     )
-                    rows.append(
-                        f'<div class="sub"><span class="subcmd">{escape(sub_name)}</span>'
-                        f"{sub_desc_html}</div>"
-                    )
-            cards.append(
-                f'<div class="plugin"><div class="pname">{escape(plugin_name)}</div>'
-                f"{''.join(rows)}</div>"
+                sub_html = f'<div class="subs">{"".join(sub_items)}</div>'
+            rows.append(
+                '<div class="cmd-item">'
+                f'<div class="cmd-head"><span class="cmd">/{escape(cmd)}</span>{alias_html}</div>'
+                f"{desc_html}{sub_html}"
+                "</div>"
             )
         return (
-            '<html><head><meta charset="utf-8"><style>'
-            "body{margin:0;padding:24px;background:#1e1f2e;color:#e8e9f2;"
-            'font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;}'
-            ".plugin{background:#2a2b3d;border-radius:12px;padding:16px 20px;margin-bottom:16px;}"
-            ".pname{font-size:20px;font-weight:700;color:#ffd700;margin-bottom:12px;}"
-            ".row{display:flex;align-items:baseline;gap:12px;padding:6px 0;"
-            "border-bottom:1px solid rgba(255,255,255,.06);font-size:15px;}"
-            ".cmd{color:#7ec8ff;font-weight:600;white-space:nowrap;}"
-            ".aliases{color:#9aa0b8;font-size:13px;}"
-            ".desc{color:#b8bcd0;}"
-            ".sub{display:flex;align-items:baseline;gap:10px;padding:2px 0 2px 26px;font-size:13px;}"
-            ".subcmd{color:#8fb8e0;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;}"
-            ".subdesc{color:#9aa0b8;}"
-            "</style></head><body>"
-            f"{''.join(cards)}</body></html>"
+            '<div class="card">'
+            f'<div class="card-head"><div class="pname">{escape(plugin_name)}</div>{badge_html}</div>'
+            f"{pdesc_html}"
+            f'<div class="cmd-list">{"".join(rows)}</div>'
+            "</div>"
+        )
+
+    @classmethod
+    def _build_help_html(
+        cls,
+        chunk: list[tuple[str, dict]],
+        *,
+        page: int = 1,
+        total_pages: int = 1,
+        total_plugins: int | None = None,
+        total_commands: int | None = None,
+    ) -> str:
+        """构建对齐 Web UI 深海星空暗色风格的帮助卡片 HTML（双列均衡布局）"""
+        p_count = total_plugins if total_plugins is not None else len(chunk)
+        c_count = (
+            total_commands
+            if total_commands is not None
+            else sum(len(info["commands"]) for _, info in chunk)
+        )
+        page_pill = (
+            f'<span class="meta-pill page-pill">第 {page} / {total_pages} 页</span>'
+            if total_pages > 1
+            else ""
+        )
+
+        if len(chunk) == 1:
+            name, info = chunk[0]
+            body_html = f'<div class="grid single">{cls._render_plugin_card_html(name, info)}</div>'
+        else:
+            # 贪心平衡左右两列，避免一侧长一侧空
+            left: list[str] = []
+            right: list[str] = []
+            lh = rh = 0
+            for name, info in chunk:
+                card_html = cls._render_plugin_card_html(name, info)
+                h = cls._estimate_group_height((name, info))
+                if lh <= rh:
+                    left.append(card_html)
+                    lh += h
+                else:
+                    right.append(card_html)
+                    rh += h
+            body_html = (
+                '<div class="grid two-col">'
+                f'<div class="col">{"".join(left)}</div>'
+                f'<div class="col">{"".join(right)}</div>'
+                "</div>"
+            )
+
+        return (
+            '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
+            "*{box-sizing:border-box;margin:0;padding:0;}"
+            "html,body{background:#0b0f1a;color:#e2e8f0;"
+            'font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",sans-serif;'
+            "-webkit-font-smoothing:antialiased;}"
+            ".shell{padding:28px 30px 24px;"
+            "background:radial-gradient(ellipse at 12% 0%,rgba(56,189,248,0.14) 0%,transparent 48%),"
+            "radial-gradient(ellipse at 88% 4%,rgba(192,132,252,0.11) 0%,transparent 46%),"
+            "radial-gradient(ellipse at 50% 100%,rgba(251,191,36,0.08) 0%,transparent 50%),#0b0f1a;}"
+            ".header{display:flex;align-items:center;justify-content:space-between;gap:16px;"
+            "padding-bottom:18px;margin-bottom:20px;"
+            "border-bottom:1px solid rgba(148,163,184,0.16);}"
+            ".brand{display:flex;align-items:center;gap:12px;}"
+            ".brand-dot{width:10px;height:32px;border-radius:6px;"
+            "background:linear-gradient(180deg,#38bdf8,#fbbf24);}"
+            ".title{font-size:24px;font-weight:700;letter-spacing:0.6px;color:#f8fafc;line-height:1.2;}"
+            ".subtitle{font-size:12px;color:#94a3b8;margin-top:3px;}"
+            ".meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}"
+            ".meta-pill{font-size:12px;font-weight:500;color:#cbd5e1;padding:5px 11px;"
+            "border-radius:999px;background:rgba(30,41,59,0.75);"
+            "border:1px solid rgba(148,163,184,0.2);}"
+            ".page-pill{color:#fbbf24;border-color:rgba(251,191,36,0.35);"
+            "background:rgba(251,191,36,0.1);}"
+            ".grid.two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;"
+            "align-items:start;}"
+            ".grid.single{display:block;}"
+            ".col{display:flex;flex-direction:column;gap:16px;}"
+            ".card{background:linear-gradient(180deg,rgba(22,31,52,0.92),rgba(15,23,42,0.92));"
+            "border:1px solid rgba(148,163,184,0.16);border-radius:14px;padding:16px 18px;"
+            "box-shadow:0 8px 24px rgba(2,6,23,0.35);}"
+            ".card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}"
+            ".pname{font-size:17px;font-weight:700;color:#f8fafc;letter-spacing:0.3px;}"
+            ".cat-badge{font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;"
+            "border:1px solid transparent;white-space:nowrap;}"
+            ".pdesc{font-size:12px;color:#94a3b8;margin-top:4px;line-height:1.45;}"
+            ".cmd-list{margin-top:12px;display:flex;flex-direction:column;gap:10px;}"
+            ".cmd-item{padding-top:10px;border-top:1px solid rgba(148,163,184,0.1);}"
+            ".cmd-item:first-child{padding-top:2px;border-top:none;}"
+            ".cmd-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}"
+            ".cmd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+            "font-size:13px;font-weight:600;color:#7dd3fc;background:rgba(56,189,248,0.12);"
+            "border:1px solid rgba(56,189,248,0.24);padding:2px 8px;border-radius:6px;}"
+            ".aliases{display:inline-flex;gap:5px;flex-wrap:wrap;}"
+            ".alias{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+            "font-size:11px;color:#94a3b8;background:rgba(148,163,184,0.1);"
+            "padding:1px 6px;border-radius:5px;}"
+            ".desc{font-size:13px;color:#cbd5e1;margin-top:5px;line-height:1.5;word-break:break-word;}"
+            ".subs{margin-top:7px;padding:6px 10px;border-left:2px solid rgba(56,189,248,0.32);"
+            "background:rgba(15,23,42,0.5);border-radius:0 8px 8px 0;"
+            "display:flex;flex-direction:column;gap:4px;}"
+            ".sub{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.45;}"
+            ".subcmd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+            "color:#93c5fd;font-weight:500;white-space:nowrap;flex-shrink:0;}"
+            ".subdesc{color:#94a3b8;word-break:break-word;}"
+            ".footer{margin-top:20px;padding-top:14px;border-top:1px solid rgba(148,163,184,0.12);"
+            "display:flex;justify-content:space-between;align-items:center;gap:12px;"
+            "font-size:12px;color:#64748b;}"
+            ".footer code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;"
+            "color:#94a3b8;background:rgba(148,163,184,0.1);padding:1px 5px;border-radius:4px;}"
+            '</style></head><body><div class="shell">'
+            '<div class="header">'
+            '<div class="brand"><div class="brand-dot"></div>'
+            '<div><div class="title">Qingci-Bot CE · 命令帮助</div>'
+            '<div class="subtitle">当前身份可用命令总览</div></div></div>'
+            f'<div class="meta"><span class="meta-pill">{p_count} 个插件</span>'
+            f'<span class="meta-pill">{c_count} 条命令</span>{page_pill}</div>'
+            "</div>"
+            f"{body_html}"
+            '<div class="footer">'
+            "<span>发 <code>/help 插件名</code> 或 <code>/help 命令</code> 查看可复制详情</span>"
+            "<span>发 <code>/whoami</code> 查看身份与权限</span>"
+            "</div>"
+            "</div></body></html>"
         )
 
     @staticmethod

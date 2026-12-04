@@ -66,6 +66,7 @@ async function renderHtmlWithElectron({
   format = "jpeg",
   quality = 92,
   timeout = 30,
+  full_page = false,
 }) {
   const w = Math.max(1, Math.min(4096, Math.round(Number(width) || 800)));
   const h = Math.max(1, Math.min(8192, Math.round(Number(height) || 600)));
@@ -103,11 +104,25 @@ async function renderHtmlWithElectron({
 
     const renderPromise = (async () => {
       await win.loadFile(tmpFile);
-      // 等待两帧确保字体与布局完成绘制，再截屏
+      // 等待两帧确保字体与布局完成绘制
       await win.webContents.executeJavaScript(
         "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
       );
-      const image = await win.webContents.capturePage({ x: 0, y: 0, width: w, height: h });
+      let targetH = h;
+      if (full_page) {
+        // 按文档真实高度自适应，彻底避免估算高度偏小导致的底部截断
+        const measured = await win.webContents.executeJavaScript(
+          "Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))",
+        );
+        targetH = Math.max(1, Math.min(8192, Number(measured) || h));
+        if (targetH !== h) {
+          win.setContentSize(w, targetH);
+          await win.webContents.executeJavaScript(
+            "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
+          );
+        }
+      }
+      const image = await win.webContents.capturePage({ x: 0, y: 0, width: w, height: targetH });
       return fmt === "png" ? image.toPNG() : image.toJPEG(q);
     })();
 
@@ -164,6 +179,7 @@ function startRenderServer() {
           format: fmt,
           quality: body.quality,
           timeout: body.timeout,
+          full_page: Boolean(body.full_page),
         });
         res.writeHead(200, {
           "Content-Type": fmt === "png" ? "image/png" : "image/jpeg",
