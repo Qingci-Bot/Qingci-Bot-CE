@@ -285,3 +285,113 @@ class TestEventConcurrencyConfig:
 
         with pytest.raises(ValidationError):
             BotConfig(**{field: value})
+
+
+class TestSetupWizardApi:
+    """首次配置向导接口：多平台选择、Ollama 免 API Key、自定义模型/地址、跳过 LLM"""
+
+    @staticmethod
+    def _make_request():
+        from starlette.requests import Request
+
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/config/wizard",
+                "headers": [],
+            }
+        )
+
+    async def test_wizard_select_telegram_and_ollama(self, tmp_path, monkeypatch):
+        """选择 Telegram 平台 + Ollama（免 API Key）+ 自定义模型，完成向导不卡死"""
+        import api.routes.config as cfg_route
+        from bot.config import ConfigManager
+
+        cfg_mgr = ConfigManager(tmp_path / "config.yaml")
+        cfg_mgr.load()
+        monkeypatch.setattr(cfg_route, "_get_config_manager", lambda: cfg_mgr)
+        monkeypatch.setattr(cfg_route, "_maybe_notify_bot", lambda **kw: None)
+
+        res = await cfg_route.complete_wizard(
+            self._make_request(),
+            {
+                "platform": "telegram",
+                "telegram_bot_token": "123456:TG-TOKEN",
+                "provider": "ollama",
+                "api_key": "",
+                "api_url": "http://127.0.0.1:11434/v1",
+                "model": "qwen2.5:14b",
+            },
+        )
+        assert res["platform"] == "telegram"
+        assert res["provider"] == "ollama"
+        assert res["model"] == "qwen2.5:14b"
+        assert res["restart_required"] is True
+
+        assert cfg_mgr.config.onebot.enabled is False
+        assert cfg_mgr.config.platforms.telegram.enabled is True
+        assert cfg_mgr.config.platforms.telegram.token == "123456:TG-TOKEN"
+        assert cfg_mgr.llm.provider == "ollama"
+        assert cfg_mgr.llm.api_url == "http://127.0.0.1:11434/v1"
+        assert cfg_mgr.llm.model == "qwen2.5:14b"
+        assert cfg_mgr.bot.wizard_skipped is True
+
+        # 完成后状态接口应返回 needs_setup=False（即使 Ollama 无 api_key 且未填管理员）
+        status = await cfg_route.get_wizard_status()
+        assert status["needs_setup"] is False
+
+    async def test_wizard_select_qq_and_skip_llm(self, tmp_path, monkeypatch):
+        """选择 QQ 官方机器人 + 跳过 LLM，写入 AppID/AppSecret 与沙箱开关"""
+        import api.routes.config as cfg_route
+        from bot.config import ConfigManager
+
+        cfg_mgr = ConfigManager(tmp_path / "config.yaml")
+        cfg_mgr.load()
+        monkeypatch.setattr(cfg_route, "_get_config_manager", lambda: cfg_mgr)
+        monkeypatch.setattr(cfg_route, "_maybe_notify_bot", lambda **kw: None)
+
+        res = await cfg_route.complete_wizard(
+            self._make_request(),
+            {
+                "platform": "qq",
+                "qq_app_id": "102000001",
+                "qq_app_secret": "sec-xyz",
+                "qq_sandbox": True,
+                "skip_llm": True,
+                "admin_qq": "openid-abc",
+            },
+        )
+        assert res["platform"] == "qq"
+        assert res["provider"] == ""
+        assert cfg_mgr.config.onebot.enabled is False
+        assert cfg_mgr.config.platforms.qq.enabled is True
+        assert cfg_mgr.config.platforms.qq.app_id == "102000001"
+        assert cfg_mgr.config.platforms.qq.app_secret == "sec-xyz"
+        assert cfg_mgr.config.platforms.qq.sandbox is True
+        assert cfg_mgr.bot.super_admin == "openid-abc"
+
+    async def test_wizard_select_onebot12(self, tmp_path, monkeypatch):
+        """选择 OneBot 12 平台关闭 OneBot 11 并写入 v12 端口与 token"""
+        import api.routes.config as cfg_route
+        from bot.config import ConfigManager
+
+        cfg_mgr = ConfigManager(tmp_path / "config.yaml")
+        cfg_mgr.load()
+        monkeypatch.setattr(cfg_route, "_get_config_manager", lambda: cfg_mgr)
+        monkeypatch.setattr(cfg_route, "_maybe_notify_bot", lambda **kw: None)
+
+        res = await cfg_route.complete_wizard(
+            self._make_request(),
+            {
+                "platform": "onebot12",
+                "onebot12_port": "3012",
+                "onebot12_access_token": "tok12",
+                "skip_llm": True,
+            },
+        )
+        assert res["platform"] == "onebot12"
+        assert cfg_mgr.config.onebot.enabled is False
+        assert cfg_mgr.config.platforms.onebot12.enabled is True
+        assert cfg_mgr.config.platforms.onebot12.port == 3012
+        assert cfg_mgr.config.platforms.onebot12.access_token == "tok12"
