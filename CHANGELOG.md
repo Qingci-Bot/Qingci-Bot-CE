@@ -5,6 +5,25 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.0-rc9] - 2026-12-04（预发布：首次向导多平台化、桌面图标同步、内置插件优化）
+
+完善首次配置向导的平台选择与交互逻辑，补全三端桌面图标同步，并修复内置插件的并发、帮助与生图兼容性问题。自 rc8 升级无需改配置。
+
+### Added
+
+- **首次配置向导支持多平台选择**：步骤 1 可在 OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人 / 暂不配置平台间自由选择并填写对应参数，后端同步切换平台启用开关；步骤 2 支持「暂不配置 AI 模型」先进入控制台
+
+### Changed
+
+- **内置 `help` 插件新增图片渲染缓存**：按帮助卡片 HTML 与高度快照做 SHA-256 缓存（TTL 60 秒，上限 16 组），多人群聊连续查 `/help` 零重复渲染开销，插件或权限变化自动失效
+- **内置 `imagegen` 插件迁移至标准 v12 图片消息段**：同时携带 `file_id` 与 `file`，兼容 OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人，并支持仅返回 `b64_json` 的生图模型（如 `gpt-image-1`）
+
+### Fixed
+
+- **首次配置向导多项逻辑缺陷**：修复选择 Ollama（免 API Key）提交被后端 400 拒绝、自定义 `api_url` / `model` 被预设静默覆盖，以及完成向导后因无 API Key/管理员导致的 `/setup` 重定向死循环；补齐 7 家 LLM 服务商默认地址与推荐模型提示
+- **桌面端图标滞后**：将 Windows（`icon.ico` / `app-icon.ico`）、Linux（`icon.png`）与 macOS（`icon-1024.png`）桌面图标统一同步为最新品牌资产
+- **内置插件细节修复**：消除 `help` 并发查帮助时共享实例属性 `_hidden_by_permission` 的竞态；修正 `knowledge` 子命令帮助中 `/kb add <名称> <内容>` 与 `/kb remove <名称>` 的参数提示
+
 ## \[1.23.0-rc8] - 2026-12-03（预发布：桌面与渲染内存/体积瘦身）
 
 聚焦桌面端与 HTML 渲染的资源占用优化：消除 Playwright 启动即常驻内存、Electron 托盘挂机内存与桌面双 Chromium 体积冗余，并将首次解压移出主线程。自 rc7 升级无需改配置。
