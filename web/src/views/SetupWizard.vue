@@ -9,6 +9,7 @@ import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { request } from '../api/request';
 import { invalidateWizardStatusCache } from '../router';
+import AppCheckbox from '../components/form/AppCheckbox.vue';
 
 const router = useRouter();
 const logoSrc = `${import.meta.env.BASE_URL}favicon.png`;
@@ -470,10 +471,9 @@ const platformSummaryDetail = computed(() => {
                 autocomplete="off"
               />
             </div>
-            <label class="checkbox-row">
-              <input v-model="qqSandbox" type="checkbox" />
-              <span>连接沙箱环境（仅接收沙箱测试群/单聊消息）</span>
-            </label>
+            <div class="checkbox-row">
+              <AppCheckbox v-model="qqSandbox" label="连接沙箱环境（仅接收沙箱测试群/单聊消息）" />
+            </div>
           </template>
 
           <div class="form-group" style="margin-top: 14px">
@@ -496,10 +496,13 @@ const platformSummaryDetail = computed(() => {
         <div class="step-title">配置 AI 模型（LLM）</div>
         <div class="step-desc">选择大模型服务商并填写连接凭据，也可先跳过稍后再配</div>
 
-        <label class="checkbox-row skip-llm-row">
-          <input v-model="skipLlm" type="checkbox" @change="error = ''" />
-          <span>暂不配置 AI 模型（稍后在「LLM 配置」页面填写）</span>
-        </label>
+        <div class="checkbox-row skip-llm-row">
+          <AppCheckbox
+            v-model="skipLlm"
+            label="暂不配置 AI 模型（稍后在「LLM 配置」页面填写）"
+            @change="error = ''"
+          />
+        </div>
 
         <template v-if="!skipLlm">
           <div class="provider-grid" style="margin-bottom: 16px">
