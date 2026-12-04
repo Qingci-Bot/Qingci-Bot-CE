@@ -27,10 +27,11 @@ watch(
   { immediate: true },
 );
 
-// 左下角平台状态：仅显示当前激活实例的主平台
+// 左下角平台状态：优先显示当前激活实例的主平台；若主平台未在运行列表中则展示实际启用的平台
 const activePlatforms = computed(() => {
   const main = store.currentInstance?.platform || 'onebot';
-  return store.platforms.filter((p) => p.name === main);
+  const matched = store.platforms.filter((p) => p.name === main);
+  return matched.length ? matched : store.platforms;
 });
 
 // 侧边栏导航项：运行日志项跟随 `log.run_log_enabled` 配置显隐，

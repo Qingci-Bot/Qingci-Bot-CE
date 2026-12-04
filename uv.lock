@@ -2963,7 +2963,7 @@ wheels = [
 
 [[package]]
 name = "qingci-bot-ce"
-version = "1.23.0rc9"
+version = "1.23.0rc10"
 source = { editable = "." }
 dependencies = [
     { name = "aiocqhttp" },

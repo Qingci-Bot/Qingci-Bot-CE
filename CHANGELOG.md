@@ -5,6 +5,21 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.0-rc10] - 2026-12-04（预发布：修复向导平台同步、OneBot 重启生效与小屏裁切）
+
+修复 1.23.0-rc9 实测反馈的首次配置向导与多平台切换缺陷，并包含全仓文档重构与历史归档。自 rc9 升级无需改配置。
+
+### Fixed
+
+- **向导选择 QQ 官方机器人 / Telegram / OneBot 12 后仍显示 OneBot 11**：`complete_wizard` 现在同步更新当前实例 `instance.json` 的 `platform` 字段，并在完成向导后自动重启适配器及刷新前端全局实例/状态缓存，实例管理页与左下角侧边栏即时展示实际启用的平台
+- **禁用 OneBot 11 后「重启 Bot」仍监听 3001 端口**：`Bot._rebuild_platforms()` 现同步更新 `OneBotConnection` 的 `enabled` / `host` / `port` / `access_token`，关闭 `onebot.enabled` 后重启立即跳过反向 WS 启动，不再残留「OneBot 11 离线」状态
+- **侧边栏左下角平台状态回退**：当缓存主平台不在已启用列表时自动展示实际运行中的适配器，不再空白或展示已停用平台
+- **默认桌面窗口（1100×750）下向导页面显示不全**：为 `.wizard-page` 补齐 `width: 100%; height: 100vh; overflow-y: auto` 滚动容器（配合 `margin: auto 0` 防顶部裁切），并将相关输入项改为两列紧凑布局
+
+### Changed
+
+- **全仓文档重新分层、分割与归档**：根目录仅保留 GitHub 社区标准文件，`docs/` 划分为 `guide/`、`operations/`、`development/`、`plugin/`、`archive/` 五大分区并新增 `docs/README.md`；原 1519 行 `PLUGIN_DEV.md` 拆为 5 篇专题，`v1.21.0` 及以前历史变更归档至 `docs/archive/changelog-history.md`
+
 ## \[1.23.0-rc9] - 2026-12-04（预发布：首次向导多平台化、桌面图标同步、内置插件优化）
 
 完善首次配置向导的平台选择与交互逻辑，补全三端桌面图标同步，并修复内置插件的并发、帮助与生图兼容性问题。自 rc8 升级无需改配置。

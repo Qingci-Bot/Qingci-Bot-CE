@@ -596,6 +596,11 @@ async def complete_wizard(request: Request, data: dict):
             current["bot"]["wizard_skipped"] = True
 
             cfg.update(current)
+            # 同步更新当前实例的 instance.json 主平台标记，避免实例管理页与侧边栏仍显示默认 OneBot 11
+            if platform != "none":
+                from bot.instances import update_instance_platform
+
+                update_instance_platform(cfg._path.parent, platform)
             _maybe_notify_bot(reload_llm=not skip_llm)
 
             return {

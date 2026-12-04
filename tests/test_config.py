@@ -342,9 +342,14 @@ class TestSetupWizardApi:
         assert status["needs_setup"] is False
 
     async def test_wizard_select_qq_and_skip_llm(self, tmp_path, monkeypatch):
-        """选择 QQ 官方机器人 + 跳过 LLM，写入 AppID/AppSecret 与沙箱开关"""
+        """选择 QQ 官方机器人 + 跳过 LLM，写入 AppID/AppSecret、沙箱开关并同步 instance.json"""
+        import json
+
         import api.routes.config as cfg_route
         from bot.config import ConfigManager
+
+        meta_file = tmp_path / "instance.json"
+        meta_file.write_text(json.dumps({"port": 8080, "platform": "onebot"}), encoding="utf-8")
 
         cfg_mgr = ConfigManager(tmp_path / "config.yaml")
         cfg_mgr.load()
@@ -370,6 +375,8 @@ class TestSetupWizardApi:
         assert cfg_mgr.config.platforms.qq.app_secret == "sec-xyz"
         assert cfg_mgr.config.platforms.qq.sandbox is True
         assert cfg_mgr.bot.super_admin == "openid-abc"
+        # instance.json 的主平台标记也应同步更新为 qq
+        assert json.loads(meta_file.read_text(encoding="utf-8"))["platform"] == "qq"
 
     async def test_wizard_select_onebot12(self, tmp_path, monkeypatch):
         """选择 OneBot 12 平台关闭 OneBot 11 并写入 v12 端口与 token"""

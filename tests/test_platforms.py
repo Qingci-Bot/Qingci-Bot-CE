@@ -1719,3 +1719,41 @@ def test_rebuild_platforms_drops_disabled_platform():
     bot._rebuild_platforms()
 
     assert set(bot.platforms) == {"onebot"}
+
+
+def test_rebuild_platforms_syncs_onebot_enabled_and_port():
+    """向导或系统设置禁用 onebot / 修改端口后，_rebuild_platforms 必须同步到主连接"""
+    from types import SimpleNamespace
+
+    import bot.core.bot as bot_module
+    from bot.config import OneBotConfig, QQConfig
+
+    bot = bot_module.QingciBot.__new__(bot_module.QingciBot)
+    bot.connection = SimpleNamespace(
+        name="onebot",
+        enabled=True,
+        host="127.0.0.1",
+        port=3001,
+        access_token="",
+        _bot=SimpleNamespace(_access_token=""),
+    )
+    bot.platforms = {"onebot": bot.connection}
+    bot.config = SimpleNamespace(
+        config=SimpleNamespace(
+            onebot=OneBotConfig(enabled=False, host="0.0.0.0", port=3099, access_token="tok"),
+            platforms=SimpleNamespace(
+                telegram=None,
+                onebot12=None,
+                qq=QQConfig(enabled=True, app_id="100", app_secret="sec"),
+            ),
+        )
+    )
+
+    bot._rebuild_platforms()
+
+    assert bot.connection.enabled is False
+    assert bot.connection.host == "0.0.0.0"
+    assert bot.connection.port == 3099
+    assert bot.connection.access_token == "tok"
+    assert bot.connection._bot._access_token == "tok"
+    assert "qq" in bot.platforms
