@@ -23,6 +23,8 @@ const activeTab = ref('messages');
 const sessions = ref([]);
 const currentSession = ref('');
 const sessionMessages = ref([]);
+const messagesError = ref('');
+const sessionsError = ref('');
 
 function logKey(log) {
   if (log.id != null) return log.id;
@@ -64,10 +66,12 @@ function switchTab(tab) {
 }
 
 async function loadSessions() {
+  sessionsError.value = '';
   try {
     const data = await store.apiFetch('/api/log/sessions');
     sessions.value = data.sessions || [];
   } catch (e) {
+    sessionsError.value = e.message || '会话列表加载失败';
     console.warn('会话列表加载失败:', e);
   }
 }
@@ -99,11 +103,13 @@ async function removeSession(key) {
 }
 
 async function search() {
+  messagesError.value = '';
   try {
     const rows = (await store.searchMessages(keyword.value, PAGE_SIZE, 0)) || [];
     store.logs = rows;
     hasMore.value = rows.length === PAGE_SIZE;
   } catch (e) {
+    messagesError.value = e.message || '消息记录加载失败';
     console.warn('消息搜索失败:', e);
   }
 }
@@ -186,7 +192,14 @@ function formatDate(ts) {
       </div>
 
       <div class="log-container">
-        <div v-if="store.logs.length === 0" class="empty-state">
+        <div v-if="messagesError" class="empty-state">
+          <div class="icon">⚠</div>
+          <div>消息记录加载失败：{{ messagesError }}</div>
+          <button class="btn btn-secondary btn-sm" style="margin-top: 12px" @click="search">
+            <span>↻</span> 重试
+          </button>
+        </div>
+        <div v-else-if="store.logs.length === 0" class="empty-state">
           <div class="icon">✉</div>
           <div>暂无消息记录</div>
         </div>
@@ -214,12 +227,19 @@ function formatDate(ts) {
     <div v-show="activeTab === 'sessions'" class="card fade-in">
       <div class="card-header">
         <div class="card-title">会话记录</div>
-        <button class="btn btn-secondary btn-sm" @click="loadSessions">刷新</button>
+        <button class="btn btn-secondary btn-sm" @click="loadSessions"><span>↻</span> 刷新</button>
       </div>
 
       <!-- 会话列表 -->
       <div v-if="!currentSession">
-        <div v-if="sessions.length === 0" class="empty-state">
+        <div v-if="sessionsError" class="empty-state">
+          <div class="icon">⚠</div>
+          <div>会话列表加载失败：{{ sessionsError }}</div>
+          <button class="btn btn-secondary btn-sm" style="margin-top: 12px" @click="loadSessions">
+            <span>↻</span> 重试
+          </button>
+        </div>
+        <div v-else-if="sessions.length === 0" class="empty-state">
           <div class="icon">🗨</div>
           <div>暂无会话，与 Bot 对话后自动生成</div>
         </div>

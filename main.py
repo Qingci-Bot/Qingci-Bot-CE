@@ -118,6 +118,9 @@ async def run_bot_and_api(args, ready_callback=None):
     try:
         if not args.no_bot:
             await bot.start()
+        else:
+            # 仅启动 Web UI 时也需初始化数据库表，避免仪表盘/群配置/日志/审计接口报 no such table
+            await bot.db.connect()
 
         set_config_path(Path(args.config))
         app = create_app()

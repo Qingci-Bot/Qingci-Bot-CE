@@ -154,6 +154,10 @@ body::before {
   letter-spacing: 1px;
 }
 
+.sidebar-logo .title .title-short {
+  display: none;
+}
+
 .sidebar-logo .subtitle {
   display: block;
   font-size: 10px;
@@ -328,7 +332,7 @@ body::before {
   box-shadow: 0 4px 16px var(--accent-glow);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 6px 22px var(--accent-glow);
 }
@@ -339,7 +343,7 @@ body::before {
   box-shadow: 0 4px 16px rgba(16, 185, 129, 0.2);
 }
 
-.btn-success:hover {
+.btn-success:hover:not(:disabled) {
   transform: translateY(-2px);
 }
 
@@ -349,7 +353,7 @@ body::before {
   box-shadow: 0 4px 16px rgba(248, 113, 113, 0.2);
 }
 
-.btn-danger:hover {
+.btn-danger:hover:not(:disabled) {
   transform: translateY(-2px);
 }
 
@@ -359,7 +363,7 @@ body::before {
   border: 1px solid var(--border-color);
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   color: var(--text-primary);
   border-color: var(--border-active);
   background: rgba(255, 255, 255, 0.1);
@@ -372,7 +376,7 @@ body::before {
   box-shadow: 0 4px 16px var(--accent-glow);
 }
 
-.btn-accent:hover {
+.btn-accent:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 6px 22px var(--accent-glow);
 }
@@ -384,7 +388,7 @@ body::before {
   box-shadow: 0 4px 16px rgba(251, 191, 36, 0.2);
 }
 
-.btn-warning:hover {
+.btn-warning:hover:not(:disabled) {
   transform: translateY(-2px);
 }
 
@@ -398,7 +402,8 @@ body::before {
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.42;
+  filter: grayscale(0.45);
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
@@ -435,9 +440,8 @@ body::before {
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  /* 标签里的长英文/路径（如 bot.admin_users）允许断行，不把列顶宽 */
+  letter-spacing: 0.3px;
+  /* 标签里的长英文/路径（如 bot.admin_users、config.yaml）保留原大小写并允许断行 */
   overflow-wrap: anywhere;
 }
 
@@ -636,14 +640,6 @@ body::before {
 }
 
 @media (max-width: 1100px) {
-  /* 窄屏时操作区独占一行并左对齐：右对齐在窄屏上会让按钮错落地飘着 */
-  .action-bar {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-    margin-left: 0;
-    padding-top: 4px;
-    border-top: 1px dashed var(--border-color);
-  }
   .grid-2,
   .grid-3 {
     grid-template-columns: minmax(0, 1fr);
@@ -657,6 +653,14 @@ body::before {
 }
 
 @media (max-width: 640px) {
+  /* 窄屏时仅卡片头部操作区独占一行并左对齐，避免影响插件市场卡片与顶部栏 */
+  .card-header > .action-bar {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-color);
+  }
   .grid-4 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -667,13 +671,46 @@ body::before {
     width: 64px;
     padding: 20px 8px;
   }
+  .sidebar a {
+    justify-content: center;
+    padding: 12px 0;
+  }
   .sidebar a span:not(.icon) {
     display: none;
   }
-  .sidebar-logo .title {
-    font-size: 16px;
+  .sidebar-logo {
+    padding: 0 0 18px;
+  }
+  .sidebar-logo .title .title-full {
+    display: none;
+  }
+  .sidebar-logo .title .title-short {
+    display: inline;
+    font-size: 20px;
   }
   .sidebar-logo .subtitle {
+    display: none;
+  }
+  .sidebar-footer {
+    padding: 12px 4px 8px;
+  }
+  .sidebar-status {
+    padding: 8px;
+    gap: 0;
+  }
+  .sidebar-status .sidebar-status-text {
+    display: none;
+  }
+  .platform-status {
+    align-items: center;
+    padding: 8px 4px;
+  }
+  .platform-row {
+    justify-content: center;
+    gap: 0;
+  }
+  .platform-name,
+  .platform-state {
     display: none;
   }
 }

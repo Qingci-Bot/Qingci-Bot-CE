@@ -267,5 +267,26 @@ function scrollDown() {
 }
 .chat-input-bar input {
   flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: all 0.2s ease;
+}
+.chat-input-bar input:hover:not(:disabled) {
+  border-color: var(--border-active);
+}
+.chat-input-bar input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-bg);
+}
+.chat-input-bar input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

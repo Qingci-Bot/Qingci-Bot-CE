@@ -254,7 +254,7 @@ function openHomepage(url) {
           v-model="marketSourceInput"
           type="text"
           class="market-search"
-          placeholder="输入新版市场源地址（git 仓库或 HTTP 索引）"
+          placeholder="输入新的市场源地址（git 仓库或 HTTP 索引）"
           aria-label="插件市场源地址"
           @keyup.enter="marketApplySource"
         />
@@ -425,9 +425,10 @@ function openHomepage(url) {
 }
 .market-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   padding: 14px 16px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xs);
@@ -439,7 +440,7 @@ function openHomepage(url) {
   border-color: var(--border-active);
 }
 .market-info {
-  flex: 1;
+  flex: 1 1 280px;
   min-width: 0;
 }
 .market-icon {

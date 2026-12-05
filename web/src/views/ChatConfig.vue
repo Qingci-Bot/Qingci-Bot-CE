@@ -30,6 +30,7 @@ function defaultForm() {
     personas: [],
     default_persona: '',
     multimodal: { enabled: false, max_images: 4, max_bytes: 4 * 1024 * 1024, timeout: 15 },
+    enable_tools: false,
     mcp_servers: [],
     max_history: 20,
     inject_capabilities: true,
@@ -101,6 +102,7 @@ function resetForm() {
       max_bytes: llm.multimodal?.max_bytes ?? 4 * 1024 * 1024,
       timeout: llm.multimodal?.timeout ?? 15,
     },
+    enable_tools: llm.enable_tools ?? false,
     mcp_servers: Array.isArray(llm.mcp_servers)
       ? llm.mcp_servers.map((s) => ({
           name: s.name ?? '',
@@ -510,12 +512,16 @@ async function saveConfig() {
       <div class="card-header">
         <div class="card-title">MCP 服务器</div>
         <div class="action-bar">
+          <div class="cap-switch">
+            <span>启用工具调用</span>
+            <AppSwitch v-model="form.enable_tools" aria-label="启用工具调用" />
+          </div>
           <button class="btn btn-secondary" @click="addMcpServer">+ 添加服务器</button>
         </div>
       </div>
       <div class="hint-text">
         连接外部 MCP 服务器，将其工具注册为 <code>mcp_服务器名_工具名</code> 供 LLM 调用。
-        需同时开启「工具调用」。<strong>修改后需重启 Bot 生效。</strong>
+        需同时开启右上角「启用工具调用」。<strong>修改后需重启 Bot 生效。</strong>
       </div>
       <div v-for="(s, idx) in form.mcp_servers" :key="idx" class="persona-block">
         <div class="persona-row">
@@ -565,6 +571,20 @@ async function saveConfig() {
         <strong>OpenAI:</strong> API 地址 https://api.openai.com/v1，模型 gpt-4o-mini<br />
         <strong>DeepSeek:</strong> API 地址 https://api.deepseek.com/v1，模型 deepseek-chat<br />
         <strong>Ollama:</strong> API 地址 http://localhost:11434，模型 llama3.1
+      </div>
+    </div>
+
+    <div class="card fade-in">
+      <div class="card-header">
+        <div class="card-title">保存更改</div>
+        <div class="action-bar">
+          <button class="btn btn-secondary" :disabled="testing" @click="testConnection">
+            <span :class="{ spin: testing }">⟳</span> {{ testing ? '测试中' : '测试连接' }}
+          </button>
+          <button class="btn btn-primary" :disabled="saving" @click="saveConfig">
+            <span>✓</span> {{ saving ? '保存中' : '保存配置' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -77,7 +77,7 @@ onMounted(() => {
               </div>
             </div>
           </div>
-          <div class="feature-item">
+          <div class="feature-item feature-span-full">
             <span class="feature-icon">▣</span>
             <div>
               <div class="feature-title">桌面应用</div>
@@ -320,11 +320,26 @@ onMounted(() => {
   color: var(--text-secondary);
 }
 
+.about-section a {
+  color: var(--blue);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.about-section a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 14px;
   margin-top: 16px;
+}
+
+.feature-item.feature-span-full {
+  grid-column: 1 / -1;
 }
 
 @media (max-width: 640px) {

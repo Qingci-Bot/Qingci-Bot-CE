@@ -14,16 +14,19 @@ const { showToast } = useToast();
 
 const auditLogs = ref([]);
 const auditLoading = ref(false);
+const auditError = ref('');
 
 onMounted(loadAuditLogs);
 
 async function loadAuditLogs() {
   auditLoading.value = true;
+  auditError.value = '';
   try {
     const data = await store.apiFetch('/api/audit/logs?limit=100');
     auditLogs.value = data.logs || [];
   } catch (e) {
     auditLogs.value = [];
+    auditError.value = e.message || '审计日志加载失败';
     showToast('error', `审计日志加载失败：${e.message}`);
   } finally {
     auditLoading.value = false;
@@ -39,7 +42,14 @@ async function loadAuditLogs() {
         <span style="display: inline-block" :class="{ spin: auditLoading }">↻</span> 刷新
       </button>
     </div>
-    <div v-if="auditLogs.length === 0" class="empty-state">
+    <div v-if="auditError" class="empty-state">
+      <div class="icon">⚠</div>
+      <div>审计日志加载失败：{{ auditError }}</div>
+      <button class="btn btn-secondary btn-sm" style="margin-top: 12px" @click="loadAuditLogs">
+        <span>↻</span> 重试
+      </button>
+    </div>
+    <div v-else-if="auditLogs.length === 0" class="empty-state">
       <div class="icon">✦</div>
       <div>暂无审计日志</div>
     </div>

@@ -15,12 +15,7 @@ function goHome() {
 </script>
 
 <template>
-  <div class="page-header">
-    <h1>404</h1>
-    <p>页面不存在</p>
-  </div>
-
-  <div class="page-body">
+  <div class="page-body notfound-body">
     <div class="card fade-in notfound-card">
       <div class="nf-icon">✦</div>
       <div class="nf-title">404 · 页面不存在</div>
@@ -31,6 +26,10 @@ function goHome() {
 </template>
 
 <style scoped>
+.notfound-body {
+  padding-top: 28px;
+}
+
 .notfound-card {
   text-align: center;
   padding: 56px 24px;
