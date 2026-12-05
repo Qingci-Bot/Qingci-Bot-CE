@@ -16,6 +16,7 @@ const { showToast } = useToast();
 const defaults = ref({ enabled: true, trigger_mode: null });
 const groups = ref([]);
 const loading = ref(false);
+const loadError = ref('');
 const savingId = ref(null);
 const newGroupId = ref('');
 
@@ -38,6 +39,7 @@ onMounted(() => {
 
 async function loadGroups() {
   loading.value = true;
+  loadError.value = '';
   try {
     const data = await store.apiFetch('/api/group/list');
     if (data.defaults) defaults.value = data.defaults;
@@ -47,6 +49,7 @@ async function loadGroups() {
       triggerValue: g.trigger_mode || '',
     }));
   } catch (e) {
+    loadError.value = e.message || '加载群列表失败';
     showToast('error', `加载群列表失败：${e.message}`);
   } finally {
     loading.value = false;
@@ -161,10 +164,20 @@ async function removeGroup(group) {
 
       <div class="hint-text">
         <strong>全局默认：</strong>{{ defaults.enabled === false ? '停用' : '启用' }} · 触发模式
-        {{ triggerLabel(defaults.trigger_mode) }}。触发模式选择「跟随全局」表示清除该群的独立设置。
+        {{
+          triggerLabel(defaults.trigger_mode || store.config.bot?.trigger_mode)
+        }}。触发模式选择「跟随全局」表示清除该群的独立设置。
       </div>
 
-      <div v-if="groups.length === 0" class="empty-state">
+      <div v-if="loadError" class="empty-state">
+        <div class="icon">⚠</div>
+        <div>群组列表加载失败：{{ loadError }}</div>
+        <button class="btn btn-secondary btn-sm" style="margin-top: 12px" @click="loadGroups">
+          <span>↻</span> 重试
+        </button>
+      </div>
+
+      <div v-else-if="groups.length === 0" class="empty-state">
         <div class="icon">▣</div>
         <div>暂无已配置的群</div>
         <div style="font-size: 12px; margin-top: 6px">可在上方输入群组 ID 手动添加</div>

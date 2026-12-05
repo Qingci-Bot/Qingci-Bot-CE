@@ -5,7 +5,7 @@
 -->
 
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { request } from '../api/request';
 import { useAppStore } from '../stores/app';
@@ -15,6 +15,19 @@ const store = useAppStore();
 const apiKey = ref('');
 const loading = ref(false);
 const errorMsg = ref('');
+const authRequired = ref(true);
+
+onMounted(async () => {
+  try {
+    const res = await fetch('/api/auth/status');
+    if (res.ok) {
+      const data = await res.json();
+      authRequired.value = !!data.auth_required;
+    }
+  } catch {
+    // 网络异常时按需要登录处理
+  }
+});
 
 async function doLogin() {
   if (!apiKey.value.trim()) {
@@ -72,8 +85,19 @@ async function doLogin() {
       <div v-if="errorMsg" class="status-bar error">
         {{ errorMsg }}
       </div>
-      <div class="hint-text" style="margin-top: 14px">
+      <div v-if="authRequired" class="hint-text" style="margin-top: 14px">
         服务端已启用 API 鉴权，请输入 config.yaml 中配置的 api_key 登录。
+      </div>
+      <div v-else class="hint-text login-no-auth" style="margin-top: 14px">
+        <div>当前服务端未启用 API 鉴权，无需登录即可使用控制台。</div>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          style="margin-top: 10px; width: 100%"
+          @click="router.push('/')"
+        >
+          <span>◈</span> 返回首页
+        </button>
       </div>
     </div>
   </div>

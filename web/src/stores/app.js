@@ -178,14 +178,9 @@ export const useAppStore = defineStore('app', () => {
   const waitingLabel = computed(() => (isOnebotMain.value ? '等待协议端连接' : '等待平台连接'));
 
   async function apiFetch(url, options = {}) {
-    // 统一由独立 API 层处理（鉴权头注入 / JSON 解析 / 401 跳转），
-    // 此处仅保留"错误写入 store.error 供组件提示"的行为
-    try {
-      return await request(url, options);
-    } catch (e) {
-      if (!error.value) error.value = e.message;
-      throw e;
-    }
+    // 统一由独立 API 层处理（鉴权头注入 / JSON 解析 / 401 跳转）；
+    // 不在此处写入 store.error，避免与调用方自身的错误 Toast 重复弹出
+    return await request(url, options);
   }
 
   async function fetchStatus() {
@@ -199,8 +194,8 @@ export const useAppStore = defineStore('app', () => {
       error.value = '';
       return true;
     } catch (e) {
-      // 拉取失败时保留上次 botRunning/botConnected 状态，避免轮询抖动误报"未启动"；
-      // 错误信息已由 apiFetch 写入 error.value
+      // 拉取失败时保留上次 botRunning/botConnected 状态，避免轮询抖动误报"未启动"
+      if (!error.value) error.value = e.message;
       return false;
     }
   }
@@ -227,9 +222,12 @@ export const useAppStore = defineStore('app', () => {
 
   async function startBot() {
     loading.value = true;
+    error.value = '';
     try {
       await apiFetch('/api/bot/start', { method: 'POST' });
       await fetchStatus();
+    } catch (e) {
+      error.value = e.message;
     } finally {
       loading.value = false;
     }
@@ -237,9 +235,12 @@ export const useAppStore = defineStore('app', () => {
 
   async function stopBot() {
     loading.value = true;
+    error.value = '';
     try {
       await apiFetch('/api/bot/stop', { method: 'POST' });
       await fetchStatus();
+    } catch (e) {
+      error.value = e.message;
     } finally {
       loading.value = false;
     }
@@ -247,9 +248,12 @@ export const useAppStore = defineStore('app', () => {
 
   async function restartBot() {
     loading.value = true;
+    error.value = '';
     try {
       await apiFetch('/api/bot/restart', { method: 'POST' });
       await fetchStatus();
+    } catch (e) {
+      error.value = e.message;
     } finally {
       loading.value = false;
     }

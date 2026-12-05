@@ -74,6 +74,9 @@ const createName = ref('');
 const createPlatform = ref('onebot');
 const createDescription = ref('');
 const createPort = ref('');
+// 内联重命名状态（替代原生 window.prompt，保持暗色 UI 风格一致）
+const renamingInstance = ref('');
+const renameInput = ref('');
 // 刷新实例列表的独立 loading 状态（store.loading 仅用于启停 Bot）
 const instancesLoading = ref(false);
 
@@ -165,20 +168,34 @@ function onDelete(inst) {
   }
 }
 
-function onRename(inst) {
-  const newName = window.prompt(`将实例「${inst.name}」重命名为（字母/数字/-/_）：`, inst.name);
-  if (!newName || !newName.trim() || newName.trim() === inst.name) return;
+function startRename(inst) {
+  renamingInstance.value = inst.name;
+  renameInput.value = inst.name;
+}
+
+function cancelRename() {
+  renamingInstance.value = '';
+  renameInput.value = '';
+}
+
+function submitRename(inst) {
+  const newName = renameInput.value.trim();
+  if (!newName || newName === inst.name) {
+    cancelRename();
+    return;
+  }
+  cancelRename();
   if (inst.running) {
-    showToast('info', `正在重命名并重启到「${newName.trim()}」…`);
+    showToast('info', `正在重命名并重启到「${newName}」…`);
     // 成功后进程重启、页面随之销毁；失败时明确报错
-    store.renameInstance(inst.name, newName.trim()).catch((e) => {
+    store.renameInstance(inst.name, newName).catch((e) => {
       showToast('error', `重命名失败：${e.message || '请求失败'}`);
     });
     return;
   }
   store
-    .renameInstance(inst.name, newName.trim())
-    .then(() => showToast('success', `已重命名为「${newName.trim()}」`))
+    .renameInstance(inst.name, newName)
+    .then(() => showToast('success', `已重命名为「${newName}」`))
     .catch((e) => showToast('error', e.message || '重命名失败'));
 }
 </script>
@@ -207,7 +224,7 @@ function onRename(inst) {
           <span class="status-dot green" />
           <span class="active-instance-name">{{ activeInstance.name }}</span>
           <span class="instance-badge">{{ platformLabel(activeInstance.platform) }}</span>
-          <span class="active-instance-running">运行中</span>
+          <span class="active-instance-running">当前激活</span>
         </div>
         <div class="active-instance-meta">
           <span class="meta-item" :title="`端口 ${activeInstance.port}`">
@@ -295,75 +312,96 @@ function onRename(inst) {
       </div>
 
       <!-- 实例表格 -->
-      <table v-else-if="store.instances.length" class="table">
-        <thead>
-          <tr>
-            <th class="col-status">状态</th>
-            <th>名称</th>
-            <th class="col-platform">平台</th>
-            <th class="col-num">端口</th>
-            <th class="col-adapters">启用的适配器</th>
-            <th class="col-num">数据</th>
-            <th class="col-actions">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="inst in store.instances"
-            :key="inst.name"
-            :class="{ 'row-active': inst.running }"
-          >
-            <td class="td-status">
-              <span class="status-dot" :class="inst.running ? 'green' : 'gray'" />
-              <span class="status-label">{{ inst.running ? '运行中' : '已停止' }}</span>
-            </td>
-            <td class="td-name-cell">
-              <div class="td-name">{{ inst.name }}</div>
-              <div v-if="inst.description" class="td-desc">{{ inst.description }}</div>
-            </td>
-            <td>
-              <span class="instance-badge">{{ platformLabel(inst.platform) }}</span>
-            </td>
-            <td class="td-mono">{{ inst.port }}</td>
-            <td>
-              <div class="adapter-tags">
-                <span v-for="a in enabledAdapters(inst.adapters)" :key="a.key" class="adapter-tag">
-                  {{ a.label }}
-                </span>
-                <span v-if="enabledAdapters(inst.adapters).length === 0" class="text-muted"
-                  >无</span
+      <div v-else-if="store.instances.length" class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th class="col-status">状态</th>
+              <th>名称</th>
+              <th class="col-platform">平台</th>
+              <th class="col-num">端口</th>
+              <th class="col-adapters">启用的适配器</th>
+              <th class="col-num">数据</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="inst in store.instances"
+              :key="inst.name"
+              :class="{ 'row-active': inst.running }"
+            >
+              <td class="td-status">
+                <span class="status-dot" :class="inst.running ? 'green' : 'gray'" />
+                <span class="status-label">{{ inst.running ? '当前激活' : '未激活' }}</span>
+              </td>
+              <td class="td-name-cell">
+                <div v-if="renamingInstance === inst.name" class="rename-inline">
+                  <input
+                    v-model="renameInput"
+                    type="text"
+                    class="rename-input"
+                    placeholder="字母/数字/-/_"
+                    aria-label="新实例名称"
+                    @keyup.enter="submitRename(inst)"
+                    @keyup.esc="cancelRename"
+                  />
+                  <button class="btn btn-primary btn-sm" @click="submitRename(inst)">确定</button>
+                  <button class="btn btn-secondary btn-sm" @click="cancelRename">取消</button>
+                </div>
+                <template v-else>
+                  <div class="td-name">{{ inst.name }}</div>
+                  <div v-if="inst.description" class="td-desc">{{ inst.description }}</div>
+                </template>
+              </td>
+              <td>
+                <span class="instance-badge">{{ platformLabel(inst.platform) }}</span>
+              </td>
+              <td class="td-mono">{{ inst.port }}</td>
+              <td>
+                <div class="adapter-tags">
+                  <span
+                    v-for="a in enabledAdapters(inst.adapters)"
+                    :key="a.key"
+                    class="adapter-tag"
+                  >
+                    {{ a.label }}
+                  </span>
+                  <span v-if="enabledAdapters(inst.adapters).length === 0" class="text-muted"
+                    >无</span
+                  >
+                </div>
+              </td>
+              <td class="td-mono">{{ fmtBytes(inst.disk_usage) }}</td>
+              <td class="td-actions">
+                <button
+                  class="btn btn-sm btn-success"
+                  :disabled="inst.running"
+                  :aria-label="`切换到实例 ${inst.name}`"
+                  @click="onSwitch(inst)"
                 >
-              </div>
-            </td>
-            <td class="td-mono">{{ fmtBytes(inst.disk_usage) }}</td>
-            <td class="td-actions">
-              <button
-                class="btn btn-sm btn-success"
-                :disabled="inst.running"
-                :aria-label="`切换到实例 ${inst.name}`"
-                @click="onSwitch(inst)"
-              >
-                切换
-              </button>
-              <button
-                class="btn btn-sm btn-secondary"
-                :aria-label="`重命名实例 ${inst.name}`"
-                @click="onRename(inst)"
-              >
-                重命名
-              </button>
-              <button
-                class="btn btn-sm btn-danger"
-                :disabled="inst.running"
-                :aria-label="`删除实例 ${inst.name}`"
-                @click="onDelete(inst)"
-              >
-                删除
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                  切换
+                </button>
+                <button
+                  class="btn btn-sm btn-secondary"
+                  :aria-label="`重命名实例 ${inst.name}`"
+                  @click="startRename(inst)"
+                >
+                  重命名
+                </button>
+                <button
+                  class="btn btn-sm btn-danger"
+                  :disabled="inst.running"
+                  :aria-label="`删除实例 ${inst.name}`"
+                  @click="onDelete(inst)"
+                >
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- 平台提示 -->
@@ -562,11 +600,34 @@ function onRename(inst) {
   color: var(--text-secondary);
   font-family: var(--font-mono);
 }
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.rename-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rename-input {
+  width: 140px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xs);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  outline: none;
+}
+.rename-input:focus {
+  border-color: var(--accent);
+}
 .meta-label {
   margin-right: 6px;
   font-size: 11px;
   color: var(--text-muted);
-  font-family: var(--font-sans);
+  font-family: var(--font-main);
 }
 
 .col-num {
@@ -611,6 +672,5 @@ function onRename(inst) {
   background: var(--bg-hover);
   color: var(--text-secondary);
   border: 1px solid var(--border-color);
-  white-space: nowrap;
 }
 </style>

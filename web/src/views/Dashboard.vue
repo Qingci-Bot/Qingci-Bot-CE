@@ -10,6 +10,7 @@ import { useAppStore } from '../stores/app';
 
 const store = useAppStore();
 const messageCount = ref(0);
+const messageCountError = ref(false);
 const usage = ref(null);
 const usageLoading = ref(false);
 
@@ -17,8 +18,9 @@ onMounted(async () => {
   try {
     const data = await store.fetchMessageCount();
     messageCount.value = data?.count || 0;
+    messageCountError.value = false;
   } catch (e) {
-    messageCount.value = 0;
+    messageCountError.value = true;
   }
   loadUsage();
 });
@@ -106,8 +108,12 @@ const providerDesc = {
       <div class="card stat-card">
         <span class="stat-icon" style="color: var(--purple)">✉</span>
         <div class="stat-label">消息记录</div>
-        <div class="stat-value" style="color: var(--purple)">{{ messageCount }}</div>
-        <div class="stat-desc">数据库中保存的消息数</div>
+        <div class="stat-value" style="color: var(--purple)">
+          {{ messageCountError ? '—' : messageCount }}
+        </div>
+        <div class="stat-desc">
+          {{ messageCountError ? '消息数加载失败' : '数据库中保存的消息数' }}
+        </div>
       </div>
       <div class="card stat-card">
         <span class="stat-icon" style="color: var(--accent)">✦</span>
@@ -168,7 +174,7 @@ const providerDesc = {
         <div class="card-header">
           <div class="card-title">快捷操作</div>
         </div>
-        <div class="action-bar" style="margin-bottom: 18px">
+        <div class="action-bar quick-actions">
           <button
             v-if="!store.botRunning"
             class="btn btn-success btn-sm"
@@ -271,6 +277,12 @@ const providerDesc = {
 </template>
 
 <style scoped>
+.quick-actions {
+  justify-content: flex-start;
+  margin-left: 0;
+  margin-bottom: 18px;
+}
+
 .usage-chart {
   display: flex;
   align-items: flex-end;

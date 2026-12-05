@@ -126,7 +126,10 @@ onUnmounted(() => {
     <template v-else>
       <aside class="sidebar">
         <div class="sidebar-logo">
-          <div class="title">Qingci-Bot CE</div>
+          <div class="title">
+            <span class="title-full">Qingci-Bot CE</span>
+            <span class="title-short">Q</span>
+          </div>
           <span class="subtitle">Multi-Platform Bot Framework</span>
         </div>
 
@@ -135,6 +138,7 @@ onUnmounted(() => {
             v-for="item in navItems"
             :key="item.path"
             :to="item.path"
+            :title="item.name"
             :class="{ active: isActive(item.path) }"
           >
             <span class="icon">{{ item.icon }}</span>
@@ -142,7 +146,7 @@ onUnmounted(() => {
           </RouterLink>
         </nav>
         <div class="sidebar-footer">
-          <div class="status-badge sidebar-status">
+          <div class="status-badge sidebar-status" :title="`Bot 状态：${store.statusText}`">
             <span
               class="status-dot"
               :class="{
@@ -151,7 +155,7 @@ onUnmounted(() => {
                 gray: !store.botRunning,
               }"
             />
-            <span>{{ store.statusText }}</span>
+            <span class="sidebar-status-text">{{ store.statusText }}</span>
           </div>
           <div v-if="activePlatforms.length" class="platform-status">
             <div
@@ -174,7 +178,10 @@ onUnmounted(() => {
             <span class="breadcrumb">Qingci-Bot CE</span>
             <span class="breadcrumb-sep">/</span>
             <span class="breadcrumb breadcrumb-current">
-              {{ navItems.find((n) => n.path === route.path)?.name || '仪表盘' }}
+              {{
+                navItems.find((n) => n.path === route.path)?.name ||
+                (route.name === 'notFound' ? '页面不存在' : '仪表盘')
+              }}
             </span>
           </div>
           <div class="action-bar">
@@ -255,16 +262,16 @@ onUnmounted(() => {
   font-size: 12px;
 }
 
-/* toast 队列：纵向堆叠展示 */
+/* toast 队列：右上角（顶栏下方）纵向堆叠，不遮挡面包屑与页面标题 */
 .toast-stack {
   position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 68px;
+  right: 24px;
+  max-width: min(420px, calc(100vw - 32px));
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   pointer-events: none;
 }
@@ -273,7 +280,8 @@ onUnmounted(() => {
   border-radius: 8px;
   font-size: 14px;
   color: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  word-break: break-word;
 }
 .toast.success {
   background: #10b981;
@@ -293,6 +301,6 @@ onUnmounted(() => {
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(-8px);
+  transform: translateY(-8px);
 }
 </style>

@@ -257,7 +257,7 @@ async function exportCsv() {
 .restore-row {
   margin-top: 14px;
   padding-top: 14px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px dashed var(--border-color);
   display: flex;
   gap: 10px;
   align-items: center;
@@ -276,7 +276,7 @@ async function exportCsv() {
   color: var(--text-secondary);
 }
 .file-name-empty {
-  font-family: var(--font-sans);
+  font-family: var(--font-main);
   color: var(--text-muted);
 }
 .restore-hint p {

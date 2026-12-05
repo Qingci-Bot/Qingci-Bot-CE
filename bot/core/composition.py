@@ -139,6 +139,8 @@ def assemble_bot(bot: "QingciBot") -> None:
         rag_cfg = config.rag
         knowledge_dir = Path(rag_cfg.knowledge_dir)
         if not knowledge_dir.is_absolute():
+            if knowledge_dir.parts and knowledge_dir.parts[0] == "data":
+                knowledge_dir = Path(*knowledge_dir.parts[1:])
             knowledge_dir = data_root() / knowledge_dir
         llm_cfg = config.llm
         bot.knowledge_store = KnowledgeStore(
@@ -152,10 +154,12 @@ def assemble_bot(bot: "QingciBot") -> None:
             embedding_api_key=rag_cfg.embedding_api_key or llm_cfg.api_key,
             collection_name=rag_cfg.collection_name,
         )
-    # 敏感词过滤器：词库路径相对项目根目录解析
+    # 敏感词过滤器：词库路径解析到 data_root() 下（去掉冗余的 data/ 前缀，避免拼出 data/data/）
     # （enabled 开关由拦截逻辑判断，此处仅构造）
     words_file = Path(config.filter.words_file)
     if not words_file.is_absolute():
+        if words_file.parts and words_file.parts[0] == "data":
+            words_file = Path(*words_file.parts[1:])
         words_file = data_root() / words_file
     bot.sensitive_filter = SensitiveFilter(words_file)
 

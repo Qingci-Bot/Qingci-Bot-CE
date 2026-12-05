@@ -529,7 +529,7 @@ const platformSummaryDetail = computed(() => {
               :key="p.value"
               type="button"
               class="provider-card"
-              :class="{ selected: provider === p.value }"
+              :class="{ selected: provider === p.value, 'span-full': p.value === 'custom' }"
               @click="onProviderChange(p.value)"
             >
               <div class="provider-name">{{ p.label }}</div>
