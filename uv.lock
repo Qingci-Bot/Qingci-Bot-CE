@@ -2963,7 +2963,7 @@ wheels = [
 
 [[package]]
 name = "qingci-bot-ce"
-version = "1.23.2rc1"
+version = "1.23.2rc2"
 source = { editable = "." }
 dependencies = [
     { name = "aiocqhttp" },
@@ -3041,7 +3041,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=5.0" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "qingci-bot-ce", extras = ["test", "build", "vector", "render"], marker = "extra == 'dev'" },
-    { name = "qingci-plugin-sdk", specifier = ">=1.15.2,<2.0.0" },
+    { name = "qingci-plugin-sdk", specifier = ">=1.16.0,<2.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
     { name = "sqlmodel", specifier = ">=0.0.22,<1" },
@@ -3052,10 +3052,10 @@ provides-extras = ["vector", "render", "test", "build", "dev"]
 
 [[package]]
 name = "qingci-plugin-sdk"
-version = "1.15.2"
+version = "1.16.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/1e/094d82b10b56e38dd9867d0ddfe42a24f93cd424b7ae4a25f84c42cd57a0/qingci_plugin_sdk-1.15.2-py3-none-any.whl", hash = "sha256:d1d2427fed5afc8d1c185692eda65da53aebb93194d708a30a66e05d68a09d1e", size = 80201, upload-time = "2026-11-11T11:26:59.156Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/91/a0378d500ec40ceb4fc9bc509df574d1ddfc18a97c5189ae214522a10148/qingci_plugin_sdk-1.16.0-py3-none-any.whl", hash = "sha256:15691f1a7289ca8142779cd8af150abe1e1894cb958492de3d5ccf922b394f93", size = 65548, upload-time = "2026-12-06T02:39:04.58Z" },
 ]
 
 [[package]]

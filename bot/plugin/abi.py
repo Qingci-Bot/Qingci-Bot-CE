@@ -34,7 +34,7 @@ from packaging.version import InvalidVersion, Version
 logger = logging.getLogger("qingci-bot.plugin.abi")
 
 # SDK 兼容区间（与 pyproject.toml dependencies 中的声明一致，契约测试锁同步）
-SDK_ABI_RANGE = ">=1.15.2,<2.0.0"
+SDK_ABI_RANGE = ">=1.16.0,<2.0.0"
 
 # 框架实际消费的 SDK 符号清单（模块 → 符号名）
 # 来源：AST 扫描 bot/ 全部 `from qingci_plugin_sdk... import ...`（含 core 直接导入
