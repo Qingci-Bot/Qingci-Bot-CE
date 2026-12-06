@@ -284,14 +284,14 @@ onUnmounted(() => {
 }
 
 .btn-sm {
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 5px 11px;
+  font-size: var(--text-sm);
 }
 
 /* toast 队列：右上角（顶栏下方）纵向堆叠，不遮挡面包屑与页面标题 */
 .toast-stack {
   position: fixed;
-  top: 68px;
+  top: 64px;
   right: 24px;
   max-width: min(420px, calc(100vw - 32px));
   z-index: 9999;
@@ -306,11 +306,11 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px 10px 18px;
-  border-radius: 8px;
-  font-size: 14px;
+  padding: 10px 14px 10px 16px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body);
   color: #fff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow);
   word-break: break-word;
 }
 .toast-msg {

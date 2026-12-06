@@ -5,6 +5,19 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.2-rc4] - 2026-12-06（预发布：Web UI「青瓷·墨夜」视觉升级与记忆插件优化）
+
+汇聚 Web 管理端视觉设计重构与内置 `memory` 插件跨平台兼容和事实提炼增强，自 `1.23.2-rc3` 升级无需改配置。
+
+### Changed
+
+- **Web UI「青瓷·墨夜」视觉升级**：收敛高模糊霓虹风格为深墨夜层级表面（`#090d14` / `#0f1520` / `#121926`）与青瓷金 + 天青配色体系，移除背景循环漂移动画与静态卡片悬停跳动；建立三档正文尺度与 `tabular-nums` 数字对齐，全站清理 `transition: all`；仪表盘去除装饰水印与卡片套卡片嵌套（插件列表改为细分隔线行、用量柱状图增加水平参考线、双列顶部对齐、窄屏自动单列），优化移动端顶栏与登录页排版
+- **内置 `memory` 插件事实提炼增强与日志可观测性**：`extract_facts` 改为按句子/子句过滤疑问句（避免句尾带问号时整句丢弃），新增显式记住变体、职业身份（白名单后缀防误判）、居住地/籍贯、过敏/忌口、学习内容、宠物与日常习惯等高价值事实规则；新增记忆落库升级为 `INFO` 日志，注入提示词记 `DEBUG` 日志
+
+### Fixed
+
+- **修复 QQ 官方机器人 / OneBot 12 非数字 OpenID 导致记忆插件失效**：引入 `normalize_scope_id()` 统一兼容数字 ID 与非数字 OpenID（数字字符串与 `int` 等价映射，存量 `memory.db` 无需迁移），修复 `augment_prompt` / `observe_turn` / `manage_history` / `/memory` 全命令及超管鉴权中的 `int(user_id)` 硬转换报错
+
 ## \[1.23.2-rc3] - 2026-12-06（预发布：Web 前端现代化与无障碍全面加固）
 
 基于 Modern Web Guidance 对全站 Web 前端界面完成系统性现代化改造与可访问性加固，自 `1.23.2-rc2` 升级无需改配置。

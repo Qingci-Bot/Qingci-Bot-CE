@@ -252,7 +252,10 @@ async function removeGroup(group) {
   color: var(--text-primary);
   font-size: 13px;
   font-family: inherit;
-  transition: all 0.2s ease;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
   outline: none;
 }
 

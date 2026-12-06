@@ -325,7 +325,9 @@ function formatDate(ts) {
   font-weight: 500;
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  transition: all 0.2s;
+  transition:
+    color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out);
   font-family: inherit;
 }
 .tab:hover {
