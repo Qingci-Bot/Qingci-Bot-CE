@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 Message = dict
+UserId = int | str
 
 
 @dataclass(slots=True)
@@ -75,8 +76,8 @@ class MemoryProvider(Protocol):
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: UserId,
+        group_id: UserId,
         query: str,
         system_prompt: str,
     ) -> str:
@@ -112,8 +113,8 @@ class MemoryProvider(Protocol):
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: UserId,
+        group_id: UserId,
         user_text: str,
         assistant_text: str,
     ) -> None:
@@ -138,8 +139,8 @@ class FallbackMemoryProvider:
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: UserId,
+        group_id: UserId,
         query: str,
         system_prompt: str,
     ) -> str:
@@ -170,8 +171,8 @@ class FallbackMemoryProvider:
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: UserId,
+        group_id: UserId,
         user_text: str,
         assistant_text: str,
     ) -> None:

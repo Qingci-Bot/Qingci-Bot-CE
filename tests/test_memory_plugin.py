@@ -816,3 +816,104 @@ def test_normalize_keeps_alphanumerics(tmp_path):
     store.upsert(scope=SCOPE_USER, scope_id=1, content="对方在学 Python", importance=0.5)
     contents = sorted(m.content for m in store.list_memories(scope=SCOPE_USER, scope_id=1))
     assert contents == ["对方在学 Python", "对方在学 Rust"]
+
+
+# ============ 非数字 OpenID（QQ 官方机器人 / OneBot 12）兼容 ============
+
+
+def test_store_supports_non_numeric_openid_and_numeric_str_equivalence(tmp_path):
+    """非数字 OpenID 可完整读写、召回与存情绪；数字字符串与 int 指向同一用户"""
+    store = MemoryStore(tmp_path / "m.db")
+    oid = "QQ_OPENID_9F8E7D6C"
+
+    mid, created = store.upsert(
+        scope=SCOPE_USER, scope_id=oid, content="对方住在杭州", importance=0.7
+    )
+    assert created is True
+    listed = store.list_memories(scope=SCOPE_USER, scope_id=oid)
+    assert len(listed) == 1
+    assert listed[0].scope_id == oid
+    assert listed[0].id == mid
+
+    recalled = store.recall(scope=SCOPE_USER, scope_id=oid, query="杭州天气", limit=5)
+    assert [m.id for m in recalled] == [mid]
+
+    store.save_emotion(scope_id=oid, row=(0.4, 0.2, 0.5, 0.8, 100.0, 3))
+    assert store.get_emotion(scope_id=oid) == (0.4, 0.2, 0.5, 0.8, 100.0, 3)
+
+    # 数字字符串与 int 等价，防止旧库/跨平台查询分裂
+    store.upsert(scope=SCOPE_USER, scope_id=1001, content="对方喜欢猫", importance=0.6)
+    items_by_str = store.list_memories(scope=SCOPE_USER, scope_id="1001")
+    assert len(items_by_str) == 1
+    assert items_by_str[0].scope_id == 1001
+
+
+async def test_plugin_full_flow_with_non_numeric_openid(tmp_path):
+    """非数字 OpenID 在 observe_turn / augment_prompt / /memory 命令全链路可用"""
+    plugin = make_plugin(tmp_path)
+    oid = "OPENID_USER_ALPHA"
+
+    await plugin.observe_turn(
+        session_key=f"private:{oid}",
+        user_id=oid,
+        group_id=0,
+        user_text="我叫阿青，我对花生过敏，我住在杭州",
+        assistant_text="好的记住了！",
+    )
+
+    prompt = await plugin.augment_prompt(
+        session_key=f"private:{oid}",
+        user_id=oid,
+        group_id=0,
+        query="晚上吃什么",
+        system_prompt="基础提示词",
+    )
+    assert "阿青" in prompt
+    assert "花生" in prompt
+
+    # /memory 命令（含非数字 OpenID 超级管理员）
+    ctx_list = SimpleNamespace(args="list", user_id=oid)
+    out = await plugin._cmd_memory(ctx_list)
+    assert "花生" in out
+
+    ctx_mood = SimpleNamespace(args="mood", user_id=oid)
+    mood_out = await plugin._cmd_memory(ctx_mood)
+    assert "当前情绪" in mood_out
+
+    plugin.bot = SimpleNamespace(config=SimpleNamespace(bot=SimpleNamespace(admin_set={oid})))
+    ctx_purge = SimpleNamespace(args="purge", user_id=oid)
+    purge_out = await plugin._cmd_memory(ctx_purge)
+    assert "已清空全部记忆" in purge_out
+
+
+# ============ 事实提炼增强 ============
+
+
+def test_extract_mixed_declarative_and_question():
+    """句尾带问号时仍可提炼前半句陈述，跳过提问子句"""
+    facts = extract_facts("我叫小青，今天天气怎么样？")
+    assert any("小青" in f.content for f in facts)
+    assert not any("天气" in f.content for f in facts)
+
+
+def test_extract_role_location_allergy_diet_learning_pet():
+    """覆盖身份、地域、过敏、忌口、学习、宠物与显式记住变体"""
+    f1 = extract_facts("我是后端程序员，我在上海工作")
+    assert any("后端程序员" in f.content for f in f1)
+    assert any("上海" in f.content for f in f1)
+
+    f2 = extract_facts("我对花生过敏，我不吃香菜")
+    assert any("花生" in f.content for f in f2)
+    assert any("香菜" in f.content for f in f2)
+
+    f3 = extract_facts("我最近在学 Rust，我养了一只橘猫")
+    assert any("Rust" in f.content for f in f3)
+    assert any("橘猫" in f.content for f in f3)
+
+    f4 = extract_facts("帮我记一下周五下午三点开会")
+    assert len(f4) == 1
+    assert f4[0].permanent is True
+    assert "周五下午三点开会" in f4[0].content
+
+    # 噪声过滤：非地名「好人」、状态句「我是真的累」不误提炼
+    assert extract_facts("我是好人，我是真的累") == []

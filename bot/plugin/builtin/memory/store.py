@@ -43,6 +43,24 @@ TIER_LONG = "long"
 TIER_PERMANENT = "permanent"
 SCOPE_USER = "user"
 SCOPE_GROUP = "group"
+ScopeId = int | str
+
+
+def normalize_scope_id(scope_id: ScopeId) -> int | str:
+    """统一归一化用户/群组标识，兼容数字 ID 与非数字 OpenID（如 QQ 官方机器人 / OneBot 12）
+
+    数字字符串（如 ``"1001"``）还原为 ``int``，与历史 SQLite ``INTEGER`` 列保持完全一致；
+    非数字字符串（如 OpenID）保留去空白后的原串，直接存入 SQLite 动态类型列。
+    """
+    if isinstance(scope_id, bool):
+        return 0
+    if isinstance(scope_id, int):
+        return scope_id
+    s = str(scope_id).strip()
+    if s.isdigit():
+        return int(s)
+    return s
+
 
 # 归一化时剔除的噪声（标点/空白），仅用于去重键，不改变展示内容。
 #
@@ -105,7 +123,7 @@ class Memory:
 
     id: int
     scope: str
-    scope_id: int
+    scope_id: ScopeId
     tier: str
     content: str
     importance: float
@@ -213,7 +231,7 @@ class MemoryStore:
         self,
         *,
         scope: str,
-        scope_id: int,
+        scope_id: ScopeId,
         content: str,
         tier: str = TIER_LONG,
         importance: float = 0.5,
@@ -227,6 +245,7 @@ class MemoryStore:
             (记忆 id, 是否新建)。已存在时提升 importance（封顶 1.0）并累加 hits。
         """
         ts = time.time() if now is None else now
+        sid = normalize_scope_id(scope_id)
         key = normalize(content)
         if not key:
             raise ValueError("记忆内容不能为空")
@@ -238,7 +257,7 @@ class MemoryStore:
             row = conn.execute(
                 "SELECT id, tier, importance FROM memories "
                 "WHERE scope=? AND scope_id=? AND norm_key=?",
-                (scope, scope_id, key),
+                (scope, sid, key),
             ).fetchone()
             if row is None:
                 cur = conn.execute(
@@ -246,7 +265,7 @@ class MemoryStore:
                     "(scope, scope_id, tier, content, norm_key, importance, hits, "
                     " created_at, updated_at, last_hit_at, source) "
                     "VALUES (?,?,?,?,?,?,1,?,?,?,?)",
-                    (scope, scope_id, tier, content, key, importance, ts, ts, ts, source),
+                    (scope, sid, tier, content, key, importance, ts, ts, ts, source),
                 )
                 conn.commit()
                 return int(cur.lastrowid or 0), True
@@ -282,7 +301,7 @@ class MemoryStore:
         tier: str,
         *,
         scope: str,
-        scope_id: int,
+        scope_id: ScopeId,
         now: float | None = None,
     ) -> bool:
         """改层级（pin 升为永久 / unpin 降回长期）
@@ -292,33 +311,35 @@ class MemoryStore:
         （横向越权，审阅发现）。
         """
         ts = time.time() if now is None else now
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             conn = self._connect()
             cur = conn.execute(
                 "UPDATE memories SET tier=?, updated_at=?, last_hit_at=? "
                 "WHERE id=? AND scope=? AND scope_id=?",
-                (tier, ts, ts, mem_id, scope, scope_id),
+                (tier, ts, ts, mem_id, scope, sid),
             )
             conn.commit()
             return cur.rowcount > 0
 
-    def delete(self, ids: list[int], *, scope: str, scope_id: int) -> int:
+    def delete(self, ids: list[int], *, scope: str, scope_id: ScopeId) -> int:
         """删除指定记忆，仅限 scope/scope_id 归属名下的条目（防横向越权）"""
         if not ids:
             return 0
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             conn = self._connect()
             marks = ",".join("?" * len(ids))
             cur = conn.execute(
                 f"DELETE FROM memories WHERE id IN ({marks}) AND scope=? AND scope_id=?",
-                [*ids, scope, scope_id],
+                [*ids, scope, sid],
             )
             conn.commit()
             return cur.rowcount
 
-    def clear(self, *, scope: str, scope_id: int, tier: str | None = None) -> int:
+    def clear(self, *, scope: str, scope_id: ScopeId, tier: str | None = None) -> int:
         sql = "DELETE FROM memories WHERE scope=? AND scope_id=?"
-        args: list[object] = [scope, scope_id]
+        args: list[object] = [scope, normalize_scope_id(scope_id)]
         if tier:
             sql += " AND tier=?"
             args.append(tier)
@@ -343,7 +364,7 @@ class MemoryStore:
         return Memory(
             id=int(row["id"]),
             scope=str(row["scope"]),
-            scope_id=int(row["scope_id"]),
+            scope_id=normalize_scope_id(row["scope_id"]),
             tier=str(row["tier"]),
             content=str(row["content"]),
             importance=float(row["importance"]),
@@ -354,10 +375,10 @@ class MemoryStore:
         )
 
     def list_memories(
-        self, *, scope: str, scope_id: int, tier: str | None = None, limit: int = 200
+        self, *, scope: str, scope_id: ScopeId, tier: str | None = None, limit: int = 200
     ) -> list[Memory]:
         sql = "SELECT * FROM memories WHERE scope=? AND scope_id=?"
-        args: list[object] = [scope, scope_id]
+        args: list[object] = [scope, normalize_scope_id(scope_id)]
         if tier:
             sql += " AND tier=?"
             args.append(tier)
@@ -389,13 +410,14 @@ class MemoryStore:
             rows = self._connect().execute(sql, args).fetchall()
         return [self._row_to_memory(r) for r in rows]
 
-    def stats(self, *, scope: str, scope_id: int) -> dict[str, int | float]:
+    def stats(self, *, scope: str, scope_id: ScopeId) -> dict[str, int | float]:
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             conn = self._connect()
             rows = conn.execute(
                 "SELECT tier, COUNT(*) AS n, AVG(importance) AS imp, SUM(hits) AS hits "
                 "FROM memories WHERE scope=? AND scope_id=? GROUP BY tier",
-                (scope, scope_id),
+                (scope, sid),
             ).fetchall()
         out: dict[str, int | float] = {"long": 0, "permanent": 0, "total": 0, "avg_importance": 0.0}
         total_imp = 0.0
@@ -415,7 +437,7 @@ class MemoryStore:
         self,
         *,
         scope: str,
-        scope_id: int,
+        scope_id: ScopeId,
         query: str,
         limit: int = 8,
         now: float | None = None,
@@ -514,7 +536,7 @@ class MemoryStore:
             conn.commit()
             return cur.rowcount
 
-    def consolidate(self, *, scope: str, scope_id: int, threshold: float = 0.9) -> int:
+    def consolidate(self, *, scope: str, scope_id: ScopeId, threshold: float = 0.9) -> int:
         """合并高度相似的记忆，保留更重要的一条（自主演化的"归并"一步）
 
         避免同一件事被对话反复提炼成十几条近似记录，把上下文预算吃光。
@@ -600,16 +622,17 @@ class MemoryStore:
     # ============ 情绪状态 ============
 
     def get_emotion(
-        self, *, scope: str = SCOPE_USER, scope_id: int
+        self, *, scope: str = SCOPE_USER, scope_id: ScopeId
     ) -> tuple[float, float, float, float, float, int] | None:
         """读取情绪原始行；无记录返回 None（调用方用基线兜底）"""
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             row = (
                 self._connect()
                 .execute(
                     "SELECT mood, energy, affinity, patience, updated_at, turns "
                     "FROM emotions WHERE scope=? AND scope_id=?",
-                    (scope, scope_id),
+                    (scope, sid),
                 )
                 .fetchone()
             )
@@ -628,11 +651,12 @@ class MemoryStore:
         self,
         *,
         scope: str = SCOPE_USER,
-        scope_id: int,
+        scope_id: ScopeId,
         row: tuple[float, float, float, float, float, int],
     ) -> None:
         """整行覆盖写入（情绪是"当前状态"，没有历史值需要保留）"""
         mood, energy, affinity, patience, updated_at, turns = row
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             conn = self._connect()
             conn.execute(
@@ -641,14 +665,15 @@ class MemoryStore:
                 "ON CONFLICT(scope, scope_id) DO UPDATE SET "
                 "mood=excluded.mood, energy=excluded.energy, affinity=excluded.affinity, "
                 "patience=excluded.patience, updated_at=excluded.updated_at, turns=excluded.turns",
-                (scope, scope_id, mood, energy, affinity, patience, updated_at, turns),
+                (scope, sid, mood, energy, affinity, patience, updated_at, turns),
             )
             conn.commit()
 
-    def clear_emotion(self, *, scope: str = SCOPE_USER, scope_id: int) -> None:
+    def clear_emotion(self, *, scope: str = SCOPE_USER, scope_id: ScopeId) -> None:
+        sid = normalize_scope_id(scope_id)
         with self._lock:
             conn = self._connect()
-            conn.execute("DELETE FROM emotions WHERE scope=? AND scope_id=?", (scope, scope_id))
+            conn.execute("DELETE FROM emotions WHERE scope=? AND scope_id=?", (scope, sid))
             conn.commit()
 
     def clear_all_emotions(self) -> None:
