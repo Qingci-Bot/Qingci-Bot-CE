@@ -82,6 +82,11 @@ function send() {
   scrollDown();
 }
 
+function onInputEnter(e) {
+  if (e.isComposing || e.keyCode === 229) return;
+  send();
+}
+
 function stop() {
   streaming.value = false;
   const last = messages.value[messages.value.length - 1];
@@ -159,8 +164,9 @@ function scrollDown() {
           type="text"
           placeholder="输入消息，Enter 发送（支持流式回复）"
           aria-label="调试消息内容"
+          enterkeyhint="send"
           :disabled="!wsConnected"
-          @keyup.enter="send"
+          @keydown.enter="onInputEnter"
         />
         <button
           class="btn btn-secondary btn-sm"
@@ -270,23 +276,35 @@ function scrollDown() {
   min-width: 0;
   padding: 10px 14px;
   background: rgba(15, 23, 42, 0.6);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 14px;
   font-family: inherit;
-  outline: none;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 .chat-input-bar input:hover:not(:disabled) {
   border-color: var(--border-active);
 }
 .chat-input-bar input:focus {
   border-color: var(--blue);
+  outline: 2px solid transparent;
   box-shadow: 0 0 0 3px var(--blue-bg);
+}
+.chat-input-bar input:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
 }
 .chat-input-bar input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
 }
 </style>

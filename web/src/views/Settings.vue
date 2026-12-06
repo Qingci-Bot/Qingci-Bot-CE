@@ -224,8 +224,9 @@ async function saveConfigJson() {
       </div>
       <div class="form-grid">
         <div class="form-group">
-          <label>Bot 名称</label>
+          <label for="cfg-bot-name">Bot 名称</label>
           <input
+            id="cfg-bot-name"
             v-model="form.bot.name"
             type="text"
             placeholder="Qingci-Bot CE"
@@ -241,8 +242,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>触发关键词（逗号分隔）</label>
+          <label for="cfg-trigger-keywords">触发关键词（逗号分隔）</label>
           <input
+            id="cfg-trigger-keywords"
             v-model="form.bot.trigger_keywords"
             type="text"
             placeholder="/bot, /ai"
@@ -250,8 +252,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>超级管理员 ID（唯一，拥有全部权限）</label>
+          <label for="cfg-super-admin">超级管理员 ID（唯一，拥有全部权限）</label>
           <input
+            id="cfg-super-admin"
             v-model="form.bot.super_admin"
             type="text"
             placeholder="user_001"
@@ -259,8 +262,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>普通管理员 ID（逗号分隔，可多个）</label>
+          <label for="cfg-admin-users">普通管理员 ID（逗号分隔，可多个）</label>
           <input
+            id="cfg-admin-users"
             v-model="form.bot.admin_users"
             type="text"
             placeholder="user_001, user_002"
@@ -268,8 +272,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>群组黑名单（逗号分隔）</label>
+          <label for="cfg-group-blacklist">群组黑名单（逗号分隔）</label>
           <input
+            id="cfg-group-blacklist"
             v-model="form.bot.group_blacklist"
             type="text"
             placeholder="group_001, group_002"
@@ -277,8 +282,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>用户黑名单（逗号分隔）</label>
+          <label for="cfg-user-blacklist">用户黑名单（逗号分隔）</label>
           <input
+            id="cfg-user-blacklist"
             v-model="form.bot.user_blacklist"
             type="text"
             placeholder="user_003"
@@ -324,8 +330,9 @@ async function saveConfigJson() {
       </div>
       <div class="form-grid">
         <div class="form-group">
-          <label>监听地址</label>
+          <label for="cfg-onebot-host">监听地址</label>
           <input
+            id="cfg-onebot-host"
             v-model="form.onebot.host"
             type="text"
             placeholder="127.0.0.1"
@@ -333,8 +340,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>监听端口</label>
+          <label for="cfg-onebot-port">监听端口</label>
           <input
+            id="cfg-onebot-port"
             v-model.number="form.onebot.port"
             type="number"
             placeholder="3001"
@@ -342,8 +350,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>Access Token（可选）</label>
+          <label for="cfg-onebot-token">Access Token（可选）</label>
           <input
+            id="cfg-onebot-token"
             v-model="form.onebot.access_token"
             type="password"
             placeholder="留空表示不校验"
@@ -380,8 +389,9 @@ async function saveConfigJson() {
         </div>
         <div class="form-grid">
           <div class="form-group">
-            <label>Bot Token</label>
+            <label for="cfg-tg-token">Bot Token</label>
             <input
+              id="cfg-tg-token"
               v-model="form.platforms.telegram.token"
               :type="showTelegramToken ? 'text' : 'password'"
               placeholder="123456:ABC-DEF...（@BotFather 获取）"
@@ -389,8 +399,9 @@ async function saveConfigJson() {
             />
           </div>
           <div class="form-group">
-            <label>轮询间隔（秒）</label>
+            <label for="cfg-tg-poll">轮询间隔（秒）</label>
             <input
+              id="cfg-tg-poll"
               v-model.number="form.platforms.telegram.poll_interval"
               type="number"
               min="0.5"
@@ -431,8 +442,9 @@ async function saveConfigJson() {
         </div>
         <div class="form-grid">
           <div class="form-group">
-            <label>AppID</label>
+            <label for="cfg-qq-appid">AppID</label>
             <input
+              id="cfg-qq-appid"
               v-model="form.platforms.qq.app_id"
               type="text"
               placeholder="开放平台「开发管理」页获取"
@@ -440,8 +452,9 @@ async function saveConfigJson() {
             />
           </div>
           <div class="form-group">
-            <label>AppSecret</label>
+            <label for="cfg-qq-secret">AppSecret</label>
             <input
+              id="cfg-qq-secret"
               v-model="form.platforms.qq.app_secret"
               :type="showQqSecret ? 'text' : 'password'"
               placeholder="仅显示一次，请妥善保存"
@@ -492,8 +505,9 @@ async function saveConfigJson() {
       </div>
       <div class="form-grid">
         <div class="form-group">
-          <label>监听地址</label>
+          <label for="cfg-ob12-host">监听地址</label>
           <input
+            id="cfg-ob12-host"
             v-model="form.platforms.onebot12.host"
             type="text"
             placeholder="127.0.0.1"
@@ -501,8 +515,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>监听端口</label>
+          <label for="cfg-ob12-port">监听端口</label>
           <input
+            id="cfg-ob12-port"
             v-model.number="form.platforms.onebot12.port"
             type="number"
             placeholder="3002"
@@ -510,8 +525,9 @@ async function saveConfigJson() {
           />
         </div>
         <div class="form-group">
-          <label>Access Token（可选）</label>
+          <label for="cfg-ob12-token">Access Token（可选）</label>
           <input
+            id="cfg-ob12-token"
             v-model="form.platforms.onebot12.access_token"
             type="password"
             placeholder="留空表示不校验"
@@ -534,9 +550,10 @@ async function saveConfigJson() {
       </div>
       <div class="form-grid">
         <div class="form-group">
-          <label>服务端 API Key（写入 config.yaml）</label>
+          <label for="cfg-server-api-key">服务端 API Key（写入 config.yaml）</label>
           <div class="input-group">
             <input
+              id="cfg-server-api-key"
               v-model="form.api_key"
               :type="showServerKey ? 'text' : 'password'"
               placeholder="留空则不启用鉴权"
@@ -554,9 +571,10 @@ async function saveConfigJson() {
       </div>
       <div class="form-grid" style="margin-top: 16px">
         <div class="form-group">
-          <label>浏览器 API Key（本地存储）</label>
+          <label for="cfg-local-api-key">浏览器 API Key（本地存储）</label>
           <div class="input-group">
             <input
+              id="cfg-local-api-key"
               v-model="apiKeyInput"
               :type="showLocalKey ? 'text' : 'password'"
               placeholder="填写服务端配置的 API Key"

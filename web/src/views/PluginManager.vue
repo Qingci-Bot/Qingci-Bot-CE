@@ -215,20 +215,29 @@ function switchTab(tab) {
 
   <div class="page-body">
     <!-- Tab 导航 -->
-    <div class="main-tabs">
+    <div class="main-tabs" role="tablist" aria-label="插件管理分区">
       <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'plugins'"
         :class="['main-tab-btn', { active: activeTab === 'plugins' }]"
         @click="switchTab('plugins')"
       >
         插件管理
       </button>
       <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'commands'"
         :class="['main-tab-btn', { active: activeTab === 'commands' }]"
         @click="switchTab('commands')"
       >
         命令管理
       </button>
       <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'market'"
         :class="['main-tab-btn', { active: activeTab === 'market' }]"
         @click="switchTab('market')"
       >
@@ -244,8 +253,9 @@ function switchTab(tab) {
         </div>
         <div class="input-group">
           <div class="form-group grow">
-            <label>Python 模块路径</label>
+            <label for="plugin-module-path">Python 模块路径</label>
             <input
+              id="plugin-module-path"
               v-model="modulePath"
               type="text"
               placeholder="例如：plugins.my_plugin"
@@ -325,14 +335,20 @@ function switchTab(tab) {
                   暂无指标数据
                 </div>
                 <table v-else class="metrics-table">
+                  <caption class="visually-hidden">
+                    {{
+                      plugin.name
+                    }}
+                    插件运行指标
+                  </caption>
                   <thead>
                     <tr>
-                      <th>Handler</th>
-                      <th>事件</th>
-                      <th>优先级</th>
-                      <th>调用</th>
-                      <th>平均</th>
-                      <th>错误</th>
+                      <th scope="col">Handler</th>
+                      <th scope="col">事件</th>
+                      <th scope="col">优先级</th>
+                      <th scope="col">调用</th>
+                      <th scope="col">平均</th>
+                      <th scope="col">错误</th>
                     </tr>
                   </thead>
                   <tbody>

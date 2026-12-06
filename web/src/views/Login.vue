@@ -5,7 +5,7 @@
 -->
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, useId } from 'vue';
 import { useRouter } from 'vue-router';
 import { request } from '../api/request';
 import { useAppStore } from '../stores/app';
@@ -13,6 +13,8 @@ import { useAppStore } from '../stores/app';
 const router = useRouter();
 const store = useAppStore();
 const apiKey = ref('');
+const showKey = ref(false);
+const apiKeyId = `login-api-key-${useId()}`;
 const loading = ref(false);
 const errorMsg = ref('');
 const authRequired = ref(true);
@@ -55,22 +57,39 @@ async function doLogin() {
 </script>
 
 <template>
-  <div class="login-wrap fade-in">
+  <main class="login-wrap fade-in">
     <div class="card login-card">
       <div class="login-logo">
-        <div class="title">Qingci-Bot CE</div>
+        <h1 class="title">Qingci-Bot CE</h1>
         <span class="subtitle">Multi-Platform Bot Framework</span>
       </div>
       <form @submit.prevent="doLogin">
         <div class="form-group">
-          <label>API Key</label>
-          <input
-            v-model="apiKey"
-            type="password"
-            placeholder="请输入服务端配置的 API Key"
-            aria-label="登录 API Key"
-            autofocus
-          />
+          <label :for="apiKeyId">API Key</label>
+          <div class="password-field">
+            <input
+              :id="apiKeyId"
+              v-model="apiKey"
+              name="api_key"
+              :type="showKey ? 'text' : 'password'"
+              placeholder="请输入服务端配置的 API Key"
+              autocomplete="current-password"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              autofocus
+            />
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm password-toggle"
+              :aria-pressed="showKey"
+              :aria-label="showKey ? '隐藏 API Key' : '显示 API Key'"
+              @click="showKey = !showKey"
+            >
+              {{ showKey ? '隐藏' : '显示' }}
+            </button>
+          </div>
         </div>
         <button
           class="btn btn-primary btn-lg"
@@ -78,11 +97,13 @@ async function doLogin() {
           style="width: 100%; margin-top: 16px"
           :disabled="loading"
         >
-          <span v-if="loading" class="spin" style="display: inline-block">↻</span>
+          <span v-if="loading" class="spin" style="display: inline-block" aria-hidden="true"
+            >↻</span
+          >
           {{ loading ? '登录中' : '登 录' }}
         </button>
       </form>
-      <div v-if="errorMsg" class="status-bar error">
+      <div v-if="errorMsg" class="status-bar error" role="alert">
         {{ errorMsg }}
       </div>
       <div v-if="authRequired" class="hint-text" style="margin-top: 14px">
@@ -96,11 +117,11 @@ async function doLogin() {
           style="margin-top: 10px; width: 100%"
           @click="router.push('/')"
         >
-          <span>◈</span> 返回首页
+          <span aria-hidden="true">◈</span> 返回首页
         </button>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>
@@ -140,5 +161,20 @@ async function doLogin() {
   letter-spacing: 2px;
   text-transform: uppercase;
   margin-top: 4px;
+}
+
+.password-field {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.password-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-toggle {
+  flex-shrink: 0;
 }
 </style>

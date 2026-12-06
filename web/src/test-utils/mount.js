@@ -38,7 +38,7 @@ export function mount(component, props = {}, slots = {}) {
 
 export function cleanupMounted() {
   for (const record of [...mounted]) record.unmount();
-  document.body.innerHTML = '';
+  document.body.replaceChildren();
   document.body.style.overflow = '';
 }
 

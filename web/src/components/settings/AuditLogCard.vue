@@ -55,12 +55,15 @@ async function loadAuditLogs() {
     </div>
     <div v-else style="max-height: 420px; overflow-y: auto">
       <table class="table">
+        <caption class="visually-hidden">
+          系统审计日志
+        </caption>
         <thead>
           <tr>
-            <th class="audit-time">时间</th>
-            <th class="audit-action">动作</th>
-            <th class="audit-detail">详情</th>
-            <th class="audit-ip">来源 IP</th>
+            <th scope="col" class="audit-time">时间</th>
+            <th scope="col" class="audit-action">动作</th>
+            <th scope="col" class="audit-detail">详情</th>
+            <th scope="col" class="audit-ip">来源 IP</th>
           </tr>
         </thead>
         <tbody>
@@ -110,6 +113,11 @@ td.audit-detail {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
   }
 }
 </style>

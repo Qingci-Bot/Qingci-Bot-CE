@@ -5,23 +5,84 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 
 const routes = [
-  { path: '/', name: 'dashboard', component: () => import('../views/Dashboard.vue') },
-  { path: '/config', name: 'chat', component: () => import('../views/ChatConfig.vue') },
-  { path: '/lab', name: 'chatlab', component: () => import('../views/ChatLab.vue') },
-  { path: '/groups', name: 'groups', component: () => import('../views/GroupConfig.vue') },
-  { path: '/plugins', name: 'plugins', component: () => import('../views/PluginManager.vue') },
-  { path: '/logs', name: 'logs', component: () => import('../views/MessageLog.vue') },
+  {
+    path: '/',
+    name: 'dashboard',
+    meta: { title: '仪表盘' },
+    component: () => import('../views/Dashboard.vue'),
+  },
+  {
+    path: '/config',
+    name: 'chat',
+    meta: { title: 'LLM 配置' },
+    component: () => import('../views/ChatConfig.vue'),
+  },
+  {
+    path: '/lab',
+    name: 'chatlab',
+    meta: { title: '对话调试' },
+    component: () => import('../views/ChatLab.vue'),
+  },
+  {
+    path: '/groups',
+    name: 'groups',
+    meta: { title: '群组配置' },
+    component: () => import('../views/GroupConfig.vue'),
+  },
+  {
+    path: '/plugins',
+    name: 'plugins',
+    meta: { title: '插件管理' },
+    component: () => import('../views/PluginManager.vue'),
+  },
+  {
+    path: '/logs',
+    name: 'logs',
+    meta: { title: '消息日志' },
+    component: () => import('../views/MessageLog.vue'),
+  },
   {
     path: '/runlog',
     name: 'runlog',
+    meta: { title: '运行日志' },
     component: () => import('../views/RuntimeLog.vue'),
   },
-  { path: '/settings', name: 'settings', component: () => import('../views/Settings.vue') },
-  { path: '/about', name: 'about', component: () => import('../views/About.vue') },
-  { path: '/setup', name: 'setup', component: () => import('../views/SetupWizard.vue') },
-  { path: '/instances', name: 'instances', component: () => import('../views/Instances.vue') },
-  { path: '/login', name: 'login', component: () => import('../views/Login.vue') },
-  { path: '/:pathMatch(.*)*', name: 'notFound', component: () => import('../views/NotFound.vue') },
+  {
+    path: '/settings',
+    name: 'settings',
+    meta: { title: '系统设置' },
+    component: () => import('../views/Settings.vue'),
+  },
+  {
+    path: '/about',
+    name: 'about',
+    meta: { title: '关于' },
+    component: () => import('../views/About.vue'),
+  },
+  {
+    path: '/setup',
+    name: 'setup',
+    meta: { title: '首次配置引导' },
+    component: () => import('../views/SetupWizard.vue'),
+  },
+  {
+    path: '/instances',
+    name: 'instances',
+    meta: { title: '实例管理' },
+    component: () => import('../views/Instances.vue'),
+  },
+  {
+    path: '/login',
+    name: 'login',
+    meta: { title: '登录' },
+    component: () => import('../views/Login.vue'),
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'notFound',
+    meta: { title: '页面不存在' },
+    component: () => import('../views/NotFound.vue'),
+  },
 ];
 
 const router = createRouter({
@@ -98,6 +159,11 @@ router.beforeEach(async (to) => {
   const hasKey = !!localStorage.getItem('qingci_api_key');
   if (authRequired && !hasKey) return '/login';
   return true;
+});
+
+router.afterEach((to) => {
+  const pageTitle = to.meta?.title;
+  document.title = pageTitle ? `${pageTitle} | Qingci-Bot CE` : 'Qingci-Bot CE';
 });
 
 export default router;

@@ -195,6 +195,8 @@ onUnmounted(() => {
   /* overflow-wrap 而非 word-break: break-all —— 后者会把英文单词从中间
      切断（"threshold" 变成 "thres hold"），排查日志时极难读 */
   overflow-wrap: anywhere;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 28px;
 }
 .log-line:hover {
   background: rgba(255, 255, 255, 0.03);

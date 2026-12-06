@@ -12,7 +12,7 @@ import { useToast } from './composables/useToast';
 
 const route = useRoute();
 const store = useAppStore();
-const { toasts, showToast } = useToast();
+const { toasts, showToast, dismissToast } = useToast();
 let pollTimer = null;
 let pollDelay = 3000;
 let disposed = false;
@@ -124,6 +124,7 @@ onUnmounted(() => {
     <RouterView v-if="route.path === '/login' || route.path === '/setup'" />
 
     <template v-else>
+      <a href="#main-content" class="skip-link visually-hidden">跳到主要内容</a>
       <aside class="sidebar">
         <div class="sidebar-logo">
           <div class="title">
@@ -133,7 +134,7 @@ onUnmounted(() => {
           <span class="subtitle">Multi-Platform Bot Framework</span>
         </div>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="主导航">
           <RouterLink
             v-for="item in navItems"
             :key="item.path"
@@ -141,7 +142,7 @@ onUnmounted(() => {
             :title="item.name"
             :class="{ active: isActive(item.path) }"
           >
-            <span class="icon">{{ item.icon }}</span>
+            <span class="icon" aria-hidden="true">{{ item.icon }}</span>
             <span>{{ item.name }}</span>
           </RouterLink>
         </nav>
@@ -172,11 +173,11 @@ onUnmounted(() => {
         </div>
       </aside>
 
-      <main class="main-content">
+      <main id="main-content" class="main-content" tabindex="-1">
         <header class="topbar">
           <div class="left">
             <span class="breadcrumb">Qingci-Bot CE</span>
-            <span class="breadcrumb-sep">/</span>
+            <span class="breadcrumb-sep" aria-hidden="true">/</span>
             <span class="breadcrumb breadcrumb-current">
               {{
                 navItems.find((n) => n.path === route.path)?.name ||
@@ -187,26 +188,32 @@ onUnmounted(() => {
           <div class="action-bar">
             <button
               v-if="!store.botRunning"
+              type="button"
               class="btn btn-success btn-sm"
               :disabled="store.loading"
               @click="store.startBot"
             >
-              <span>▶</span> 启动 Bot
+              <span aria-hidden="true">▶</span> 启动 Bot
             </button>
             <button
               v-else
+              type="button"
               class="btn btn-danger btn-sm"
               :disabled="store.loading"
               @click="store.stopBot"
             >
-              <span>■</span> 停止 Bot
+              <span aria-hidden="true">■</span> 停止 Bot
             </button>
             <button
+              type="button"
               class="btn btn-secondary btn-sm"
               :disabled="store.loading || !store.botRunning"
               @click="store.restartBot"
             >
-              <span class="spin-btn-icon" :class="{ spin: store.loading }">↻</span> 重启 Bot
+              <span class="spin-btn-icon" :class="{ spin: store.loading }" aria-hidden="true"
+                >↻</span
+              >
+              重启 Bot
             </button>
           </div>
         </header>
@@ -219,9 +226,28 @@ onUnmounted(() => {
       </main>
     </template>
 
-    <transition-group name="toast" tag="div" class="toast-stack">
-      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.message }}</div>
-    </transition-group>
+    <div class="toast-stack" role="region" aria-label="系统通知">
+      <transition-group name="toast">
+        <div
+          v-for="t in toasts"
+          :key="t.id"
+          class="toast"
+          :class="t.type"
+          :role="t.type === 'error' ? 'alert' : 'status'"
+          :aria-live="t.type === 'error' ? 'assertive' : 'polite'"
+        >
+          <span class="toast-msg">{{ t.message }}</span>
+          <button
+            type="button"
+            class="toast-close"
+            aria-label="关闭通知"
+            @click="dismissToast(t.id)"
+          >
+            ✕
+          </button>
+        </div>
+      </transition-group>
+    </div>
   </div>
 </template>
 
@@ -276,21 +302,44 @@ onUnmounted(() => {
   pointer-events: none;
 }
 .toast {
-  padding: 10px 18px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 10px 18px;
   border-radius: 8px;
   font-size: 14px;
   color: #fff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   word-break: break-word;
 }
+.toast-msg {
+  flex: 1;
+}
+.toast-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.toast-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+}
 .toast.success {
-  background: #10b981;
+  background: #047857;
 }
 .toast.error {
-  background: #ef4444;
+  background: #b91c1c;
 }
 .toast.info {
-  background: #3b82f6;
+  background: #1d4ed8;
 }
 .toast-enter-active,
 .toast-leave-active {
@@ -302,5 +351,11 @@ onUnmounted(() => {
 .toast-leave-to {
   opacity: 0;
   transform: translateY(-8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active {
+    transition: none;
+  }
 }
 </style>

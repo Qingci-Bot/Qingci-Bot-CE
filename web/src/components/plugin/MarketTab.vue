@@ -252,11 +252,14 @@ function openHomepage(url) {
       <div class="source-input-row">
         <input
           v-model="marketSourceInput"
-          type="text"
+          type="url"
           class="market-search"
           placeholder="输入新的市场源地址（git 仓库或 HTTP 索引）"
           aria-label="插件市场源地址"
-          @keyup.enter="marketApplySource"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && marketApplySource()"
         />
         <button class="btn btn-primary btn-sm" :disabled="sourceSaving" @click="marketApplySource">
           <span :class="{ spin: sourceSaving }">⇄</span>
