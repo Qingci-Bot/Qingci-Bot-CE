@@ -387,8 +387,8 @@ class LLMManager:
         self,
         key: str,
         message_type: str,
-        group_id: int,
-        user_id: int,
+        group_id: int | str,
+        user_id: int | str,
         query: str,
         system_prompt: str,
     ) -> str:
@@ -413,8 +413,8 @@ class LLMManager:
         self,
         key: str,
         message_type: str,
-        group_id: int,
-        user_id: int,
+        group_id: int | str,
+        user_id: int | str,
         user_text: str,
         assistant_text: str,
     ) -> None:

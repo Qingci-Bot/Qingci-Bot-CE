@@ -54,7 +54,16 @@ from ...subcommands import with_subcommands
 from . import emotion
 from .extract import Fact, extract_facts
 from .graph import MAX_NODES, build_graph
-from .store import SCOPE_USER, TIER_LONG, TIER_PERMANENT, Memory, MemoryStore, similarity
+from .store import (
+    SCOPE_USER,
+    TIER_LONG,
+    TIER_PERMANENT,
+    Memory,
+    MemoryStore,
+    ScopeId,
+    normalize_scope_id,
+    similarity,
+)
 
 logger = logging.getLogger("qingci-bot.plugin.memory")
 
@@ -253,25 +262,26 @@ class MemoryPlugin(PluginBase):
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: ScopeId,
+        group_id: ScopeId,
         query: str,
         system_prompt: str,
     ) -> str:
         """召回记忆并追加到系统提示词末尾"""
         store = self._store
-        if store is None or not self._settings.enabled or not user_id:
+        uid = self._valid_user_id(user_id)
+        if store is None or not self._settings.enabled or uid is None:
             return system_prompt
 
         # 情绪先于记忆处理：用户这句话本身就要影响**这一条**回复的语气。
         # 若放到 observe_turn（回复之后才执行），被指责的那句仍会得到乐呵呵的
         # 回答、下一句才变——那是明显的时序错误。
-        system_prompt = await self._apply_emotion(int(user_id), query, system_prompt)
+        system_prompt = await self._apply_emotion(uid, query, system_prompt)
 
         memories = await asyncio.to_thread(
             store.recall,
             scope=SCOPE_USER,
-            scope_id=int(user_id),
+            scope_id=uid,
             query=query,
             limit=self._settings.recall_limit,
         )
@@ -297,9 +307,10 @@ class MemoryPlugin(PluginBase):
         # 的二段式——那需要跨协程记住本轮注入了哪些 id，而回复成败并不改变
         # 「这条记忆与当前话题相关」的事实。
         await asyncio.to_thread(store.reinforce, [m.id for m in used], delta=0.05)
+        logger.debug(f"记忆注入: user_id={uid}, 条数={len(used)}, 字符={consumed}")
         return system_prompt + _INJECT_HEADER + "\n".join(lines)
 
-    async def _apply_emotion(self, user_id: int, text: str, system_prompt: str) -> str:
+    async def _apply_emotion(self, user_id: ScopeId, text: str, system_prompt: str) -> str:
         """按这条消息更新情绪，并把偏离基线的部分翻译成行为指令注入
 
         情绪是"当前状态"：读 → 反应（含惰性衰减）→ 落盘 → 注入。任何一步失败
@@ -361,7 +372,9 @@ class MemoryPlugin(PluginBase):
 
         # 4) 被丢掉的旧对话是新长期记忆的原料
         if dropped and store is not None and self._settings.extract:
-            await self._harvest(int(self._user_id_from_key(session_key)), dropped)
+            uid = self._valid_user_id(self._user_id_from_key(session_key))
+            if uid is not None:
+                await self._harvest(uid, dropped)
 
         return HistoryDecision(messages=msgs, rewrite=rewrite)
 
@@ -369,8 +382,8 @@ class MemoryPlugin(PluginBase):
         self,
         *,
         session_key: str,
-        user_id: int,
-        group_id: int,
+        user_id: ScopeId,
+        group_id: ScopeId,
         user_text: str,
         assistant_text: str,
     ) -> None:
@@ -381,12 +394,13 @@ class MemoryPlugin(PluginBase):
 
         await asyncio.to_thread(store.set_turn, session_key)
 
-        if self._settings.extract and user_id:
+        uid = self._valid_user_id(user_id)
+        if self._settings.extract and uid is not None:
             facts = extract_facts(user_text)
             for fact in facts:
-                await self._remember(int(user_id), fact)
+                await self._remember(uid, fact)
 
-        await self._maybe_evolve(int(user_id) if user_id else 0)
+        await self._maybe_evolve(uid)
 
     async def forget(self, *, session_key: str) -> None:
         """会话被清除：只清该会话的短期痕迹，长期/永久记忆是用户资产不动"""
@@ -395,7 +409,7 @@ class MemoryPlugin(PluginBase):
 
     # ============ 内部：写入与演化 ============
 
-    async def _remember(self, user_id: int, fact: Fact) -> None:
+    async def _remember(self, user_id: ScopeId, fact: Fact) -> None:
         store = self._store
         if store is None:
             return
@@ -414,9 +428,9 @@ class MemoryPlugin(PluginBase):
             logger.exception(f"写入记忆失败: user_id={user_id}")
             return
         if created:
-            logger.debug(f"新增记忆 #{mem_id}: {fact.content}（tier={tier}）")
+            logger.info(f"新增记忆 #{mem_id}: {fact.content}（user={user_id}, tier={tier}）")
 
-    async def _harvest(self, user_id: int, dropped: list[dict]) -> None:
+    async def _harvest(self, user_id: ScopeId, dropped: list[dict]) -> None:
         """从被裁掉的旧对话里提炼长期记忆
 
         只取 user 侧内容：助手的话可能是模型编的，固化进长期记忆会越用越错。
@@ -506,7 +520,7 @@ class MemoryPlugin(PluginBase):
         )
         return [{"role": "system", "content": f"[对话摘要] {text}"}] + recent
 
-    async def _maybe_evolve(self, user_id: int) -> None:
+    async def _maybe_evolve(self, user_id: ScopeId | None) -> None:
         """按节流间隔执行衰减 / 晋升 / 归并（默认每小时一次）"""
         store = self._store
         if store is None:
@@ -530,7 +544,7 @@ class MemoryPlugin(PluginBase):
             if self._settings.auto_promote:
                 promoted = await asyncio.to_thread(store.promote)
             merged = 0
-            if user_id:
+            if user_id is not None:
                 merged = await asyncio.to_thread(
                     store.consolidate,
                     scope=SCOPE_USER,
@@ -548,11 +562,23 @@ class MemoryPlugin(PluginBase):
     # ============ 内部：工具 ============
 
     @staticmethod
-    def _user_id_from_key(session_key: str) -> int:
-        try:
-            return int(session_key.rsplit(":", 1)[-1])
-        except (ValueError, IndexError):
+    def _valid_user_id(user_id: ScopeId | None) -> ScopeId | None:
+        """归一化 user_id；空值或 0 返回 None（兼容数字 ID 与非数字 OpenID）"""
+        if user_id is None:
+            return None
+        sid = normalize_scope_id(user_id)
+        if sid in (0, ""):
+            return None
+        return sid
+
+    @staticmethod
+    def _user_id_from_key(session_key: str) -> ScopeId:
+        if ":" not in session_key:
             return 0
+        raw = session_key.rsplit(":", 1)[-1].strip()
+        if not raw:
+            return 0
+        return normalize_scope_id(raw)
 
     # ============ /memory 命令 ============
 
@@ -569,7 +595,11 @@ class MemoryPlugin(PluginBase):
         parts = args.split(maxsplit=1)
         action = parts[0].lower()
         rest = parts[1].strip() if len(parts) > 1 else ""
-        uid = int(ctx.user_id or 0)
+        if action == "purge":
+            return await self._cmd_purge(ctx, store)
+        uid = self._valid_user_id(ctx.user_id)
+        if uid is None:
+            return "无法识别你的用户标识，暂无法操作记忆。"
 
         if action in ("list", "列表"):
             return await self._cmd_list(store, uid, rest)
@@ -589,8 +619,6 @@ class MemoryPlugin(PluginBase):
             return await self._cmd_mood(store, uid)
         if action in ("clear", "清空"):
             return await self._cmd_clear(store, uid)
-        if action == "purge":
-            return await self._cmd_purge(ctx, store)
         return (
             "记忆命令：\n"
             "/memory              查看概览\n"
@@ -605,7 +633,9 @@ class MemoryPlugin(PluginBase):
         )
 
     async def _memory_overview(self, ctx: MatcherContext, store: MemoryStore) -> str:
-        uid = int(ctx.user_id or 0)
+        uid = self._valid_user_id(ctx.user_id)
+        if uid is None:
+            return "无法识别你的用户标识，暂无法查看记忆。"
         st = await asyncio.to_thread(store.stats, scope=SCOPE_USER, scope_id=uid)
         return (
             f"记忆概览（你的）\n"
@@ -621,7 +651,7 @@ class MemoryPlugin(PluginBase):
         tag = "永久" if m.is_permanent else "长期"
         return f"#{m.id} [{tag}] {m.content}（显著度 {m.importance:.2f} / 命中 {m.hits}）"
 
-    async def _cmd_list(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_list(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         tier = TIER_PERMANENT if rest.strip() in ("永久", "permanent") else None
         items = await asyncio.to_thread(
             store.list_memories, scope=SCOPE_USER, scope_id=uid, tier=tier, limit=30
@@ -630,7 +660,7 @@ class MemoryPlugin(PluginBase):
             return "你还没有任何记忆。说「记住……」或 /memory add <内容> 就能记下来。"
         return f"共 {len(items)} 条：\n" + "\n".join(self._fmt(m) for m in items)
 
-    async def _cmd_add(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_add(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         if not rest:
             return "格式：/memory add <要记住的内容>"
         mem_id, created = await asyncio.to_thread(
@@ -646,7 +676,7 @@ class MemoryPlugin(PluginBase):
             return f"已记住 #{mem_id}：{rest}"
         return f"这条我已经记着了（#{mem_id}），已提高它的重要度。"
 
-    async def _cmd_pin(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_pin(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         """钉住：编号 → 升为永久；纯文本 → 直接写入一条永久记忆"""
         if not rest:
             return "格式：/memory pin <#编号> 或 /memory pin <要永久记住的内容>"
@@ -669,7 +699,7 @@ class MemoryPlugin(PluginBase):
         )
         return f"已永久记住 #{new_id}：{rest}" if created else f"这条已在永久记忆里（#{new_id}）。"
 
-    async def _cmd_unpin(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_unpin(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         mem_id = self._parse_id(rest)
         if mem_id is None:
             return "格式：/memory unpin <#编号>"
@@ -680,14 +710,14 @@ class MemoryPlugin(PluginBase):
             return f"没找到 #{mem_id}。"
         return f"已把 #{mem_id} 降为长期记忆（此后会随时间淡忘）。"
 
-    async def _cmd_forget(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_forget(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         mem_id = self._parse_id(rest)
         if mem_id is None:
             return "格式：/memory forget <#编号>（编号见 /memory list）"
         n = await asyncio.to_thread(store.delete, [mem_id], scope=SCOPE_USER, scope_id=uid)
         return f"已忘记 #{mem_id}。" if n else f"没找到 #{mem_id}。"
 
-    async def _cmd_search(self, store: MemoryStore, uid: int, rest: str) -> str:
+    async def _cmd_search(self, store: MemoryStore, uid: ScopeId, rest: str) -> str:
         if not rest:
             return "格式：/memory search <关键词>"
         items = await asyncio.to_thread(
@@ -700,13 +730,13 @@ class MemoryPlugin(PluginBase):
             return "没有相关记忆。"
         return f"命中 {len(items)} 条：\n" + "\n".join(self._fmt(m) for m in items)
 
-    async def _current_emotion(self, store: MemoryStore, uid: int) -> emotion.EmotionState:
+    async def _current_emotion(self, store: MemoryStore, uid: ScopeId) -> emotion.EmotionState:
         """读当前情绪（无记录用基线；展示前先做一次惰性衰减）"""
         row = await asyncio.to_thread(store.get_emotion, scope_id=uid)
         state = emotion.from_row(row) if row else emotion.EmotionState()
         return emotion.decay(state, time.time()) if state.updated_at else state
 
-    async def _cmd_mood(self, store: MemoryStore, uid: int) -> str:
+    async def _cmd_mood(self, store: MemoryStore, uid: ScopeId) -> str:
         state = await self._current_emotion(store, uid)
         return (
             "当前情绪（对你的）\n"
@@ -718,14 +748,14 @@ class MemoryPlugin(PluginBase):
             "情绪只影响语气与详略，不影响回答内容。/memory clear 可连同情绪一起重置。"
         )
 
-    async def _cmd_stats(self, store: MemoryStore, uid: int) -> str:
+    async def _cmd_stats(self, store: MemoryStore, uid: ScopeId) -> str:
         st = await asyncio.to_thread(store.stats, scope=SCOPE_USER, scope_id=uid)
         return (
             f"长期 {st['long']} 条 / 永久 {st['permanent']} 条 / "
             f"合计 {st['total']} 条，平均显著度 {st['avg_importance']}。"
         )
 
-    async def _cmd_clear(self, store: MemoryStore, uid: int) -> str:
+    async def _cmd_clear(self, store: MemoryStore, uid: ScopeId) -> str:
         n = await asyncio.to_thread(store.clear, scope=SCOPE_USER, scope_id=uid)
         # 情绪不是记忆，但"清空关于我的一切"理应连它一起重置——
         # 否则用户删完记忆后仍被按旧关系对待，会觉得"没删干净"
@@ -741,8 +771,8 @@ class MemoryPlugin(PluginBase):
         """清空所有人的记忆 —— 破坏性操作，仅超管可用"""
         bot = self.bot
         cfg_bot = getattr(getattr(bot, "config", None), "bot", None)
-        admins = set(getattr(cfg_bot, "admin_set", set()) or set())
-        if int(ctx.user_id or 0) not in admins:
+        admins = {str(a) for a in (getattr(cfg_bot, "admin_set", set()) or set())}
+        if str(ctx.user_id or "") not in admins:
             return "仅超级管理员可执行 /memory purge。"
         n = await asyncio.to_thread(store.purge_all)
         return f"已清空全部记忆（{n} 条）。"
