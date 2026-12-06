@@ -133,8 +133,8 @@ async function doLogin() {
 }
 
 .login-card {
-  width: 380px;
-  max-width: calc(100vw - 40px);
+  width: 410px;
+  max-width: calc(100vw - 32px);
   padding: 32px 28px;
 }
 
@@ -146,21 +146,20 @@ async function doLogin() {
 .login-logo .title {
   font-size: 26px;
   font-weight: 800;
+  letter-spacing: -0.025em;
+  margin: 0;
   background: linear-gradient(135deg, var(--accent-light), var(--blue));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
-  letter-spacing: 1px;
 }
 
 .login-logo .subtitle {
   display: block;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--text-muted);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .password-field {

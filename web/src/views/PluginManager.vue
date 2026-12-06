@@ -463,7 +463,10 @@ function switchTab(tab) {
   font-weight: 500;
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
   font-family: inherit;
 }
 .main-tab-btn:hover,
@@ -493,7 +496,10 @@ function switchTab(tab) {
   color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
   font-family: inherit;
 }
 .tab-btn:hover {
@@ -522,7 +528,10 @@ function switchTab(tab) {
   font-size: 11px;
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
 }
 .btn-metrics:hover {
   color: var(--text-primary);

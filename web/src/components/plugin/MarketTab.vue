@@ -393,7 +393,10 @@ function openHomepage(url) {
   color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
   font-family: inherit;
 }
 .tab-btn:hover {

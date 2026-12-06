@@ -800,7 +800,10 @@ const platformSummaryDetail = computed(() => {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
   background: rgba(15, 23, 42, 0.3);
   color: inherit;
   font-family: inherit;
@@ -1014,7 +1017,10 @@ const platformSummaryDetail = computed(() => {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
 }
 
 .btn-accent:hover {
@@ -1036,7 +1042,10 @@ const platformSummaryDetail = computed(() => {
   border-radius: 6px;
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition:
+    background-color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    color 0.16s var(--ease-out);
 }
 
 .btn-ghost:hover {
