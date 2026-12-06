@@ -5,6 +5,15 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.2-rc2] - 2026-12-06（预发布：升级 qingci-plugin-sdk 1.16.0 与依赖更新）
+
+同步升级插件协议层至 `qingci-plugin-sdk 1.16.0` 并合并近期依赖更新，自 `1.23.2-rc1` 升级无需改配置。
+
+### Changed
+
+- **升级插件 SDK 至 `qingci-plugin-sdk >= 1.16.0`**：同步提升 `pyproject.toml` 依赖下界与 `bot/plugin/abi.py` ABI 范围，引入并发多模态图片解析与本地魔数校验、`@llm_tool` 自动 JSON Schema 推断、热路径 `MatcherContext` 单次构造与 `ContextVar` 协程级收集栈隔离、v11 媒体段嗅探与 CQ 码反转义、v12 非数字 OpenID 保留、`SUPERUSER`/`ADMIN` 跨类型 ID 匹配、取反规则 `ctx` 还原及 `I18n` 多语言分桶回退
+- **依赖与构建链更新**：合并 Dependabot 依赖更新（Electron `45.4.1 → 45.6.0`、Web 前端依赖组更新、`docker/setup-qemu-action v3 → v4`）
+
 ## \[1.23.2-rc1] - 2026-12-05（预发布：全站 Web UI 逐页巡检修复与 `--no-bot` 数据库初始化）
 
 对全站 13 个 Web 管理界面进行了系统性巡检与修复，自 `1.23.1` 升级无需改配置。
