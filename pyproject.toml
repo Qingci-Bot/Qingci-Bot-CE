@@ -1,6 +1,6 @@
 [project]
 name = "qingci-bot-ce"
-version = "1.23.2-rc1"
+version = "1.23.2-rc2"
 description = "多平台机器人框架（OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人），支持 LLM 对话、Web UI 和 Desktop UI"
 requires-python = ">=3.11"
 # SPDX 表达式保持纯 GPLv3；依 GPLv3 第 7 条添加的附加条款见 NOTICE
@@ -18,7 +18,7 @@ dependencies = [
     #   - 本地改 SDK 源码时用 `uv pip install -e ..\Plugins-SDK` 覆盖
     #   - 兼容性由 ABI 能力探测保证（bot/plugin/abi.py REQUIRED_SYMBOLS），
     #     区间内 minor 升级无需改代码，跑通全量测试即可
-    "qingci-plugin-sdk>=1.15.2,<2.0.0",
+    "qingci-plugin-sdk>=1.16.0,<2.0.0",
     # 依赖上界策略：核心依赖一律给「下一个主版本」上界。CI/开发由 uv.lock 精确锁定，
     # 上界主要保护「用户按 pyproject 直接 pip install」的场景——litellm / fastapi 等
     # 属于高频 breaking 的包，被动跨主版本升级会直接破坏运行时。
@@ -45,7 +45,7 @@ dependencies = [
     # 显式钉住 filelock 下界：1.19.0 停止支持 Python 3.10 就是为了它（4.2.1 修了 3 个
     # CVE）。写成直接依赖，防止某个间接依赖把约束放宽成 `<4` 时悄悄降级——litellm
     # 1.104+ 正是这么干的（`filelock>=3.16.1,<4.0`），解析器会静默退回 3.x。
-    "filelock>=4.2.1,<5",
+    "filelock>=4.3.0,<5",
     "apscheduler>=3.10,<4",
     "mcp>=1.6,<2",
 ]

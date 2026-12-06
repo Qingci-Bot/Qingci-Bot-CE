@@ -868,11 +868,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.2.4"
+version = "4.3.3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d8/28/3893324bcadf8f89b1616637468d766af3f625008c0735bf704fdfa86617/filelock-4.2.4.tar.gz", hash = "sha256:c6d8663535e1650ee430507b4ffbac7b464dd64b7647ea0112a9f406499d163d", size = 652444, upload-time = "2026-10-19T01:57:51.001Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/40/b8/a74f3f881abc18a1c5a79db682eeaef2913703dc9c1b7abb39b880285f5b/filelock-4.3.3.tar.gz", hash = "sha256:91d2427a74e2a5e78a1c94fc348dc8803b5f3f64dc5d6e6bab10bad29278650f", size = 746439, upload-time = "2026-12-04T18:20:48.789Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/1b/5e74289a1878e666bb4b65fe5805a04cafcac2aa5f519ef1ead67ef91c56/filelock-4.2.4-py3-none-any.whl", hash = "sha256:301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e", size = 162475, upload-time = "2026-10-19T01:57:49.419Z" },
+    { url = "https://files.pythonhosted.org/packages/89/27/26e0ff3ad56081f0b33527ca308ff7ca75bbb6783013f63ba4f1f6cfa894/filelock-4.3.3-py3-none-any.whl", hash = "sha256:a03c1dac54ffe24bd0e8478b37aa19d8f89186a9ccc90e2acac88ad809deb3b3", size = 245561, upload-time = "2026-12-04T18:20:47.249Z" },
 ]
 
 [[package]]
@@ -2963,7 +2963,7 @@ wheels = [
 
 [[package]]
 name = "qingci-bot-ce"
-version = "1.23.2rc1"
+version = "1.23.2rc2"
 source = { editable = "." }
 dependencies = [
     { name = "aiocqhttp" },
@@ -3024,7 +3024,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.13,<2" },
     { name = "apscheduler", specifier = ">=3.10,<4" },
     { name = "fastapi", specifier = ">=0.115.0,<1" },
-    { name = "filelock", specifier = ">=4.2.1,<5" },
+    { name = "filelock", specifier = ">=4.3.0,<5" },
     { name = "httpx", specifier = ">=0.28.0,<1" },
     { name = "httpx", marker = "extra == 'test'", specifier = ">=0.28.0" },
     { name = "lancedb", marker = "extra == 'vector'", specifier = ">=0.15,<1" },
@@ -3041,7 +3041,7 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'test'", specifier = ">=5.0" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "qingci-bot-ce", extras = ["test", "build", "vector", "render"], marker = "extra == 'dev'" },
-    { name = "qingci-plugin-sdk", specifier = ">=1.15.2,<2.0.0" },
+    { name = "qingci-plugin-sdk", specifier = ">=1.16.0,<2.0.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.6" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
     { name = "sqlmodel", specifier = ">=0.0.22,<1" },
@@ -3052,10 +3052,10 @@ provides-extras = ["vector", "render", "test", "build", "dev"]
 
 [[package]]
 name = "qingci-plugin-sdk"
-version = "1.15.2"
+version = "1.16.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/1e/094d82b10b56e38dd9867d0ddfe42a24f93cd424b7ae4a25f84c42cd57a0/qingci_plugin_sdk-1.15.2-py3-none-any.whl", hash = "sha256:d1d2427fed5afc8d1c185692eda65da53aebb93194d708a30a66e05d68a09d1e", size = 80201, upload-time = "2026-11-11T11:26:59.156Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/91/a0378d500ec40ceb4fc9bc509df574d1ddfc18a97c5189ae214522a10148/qingci_plugin_sdk-1.16.0-py3-none-any.whl", hash = "sha256:15691f1a7289ca8142779cd8af150abe1e1894cb958492de3d5ccf922b394f93", size = 65548, upload-time = "2026-12-06T02:39:04.58Z" },
 ]
 
 [[package]]
