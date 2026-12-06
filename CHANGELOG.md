@@ -5,6 +5,21 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.2-rc3] - 2026-12-06（预发布：Web 前端现代化与无障碍全面加固）
+
+基于 Modern Web Guidance 对全站 Web 前端界面完成系统性现代化改造与可访问性加固，自 `1.23.2-rc2` 升级无需改配置。
+
+### Changed
+
+- **通用抽屉升级为原生 `<dialog>.showModal()`**：[Drawer.vue](web/src/components/Drawer.vue) 迁移至原生模态 `<dialog>`（Top Layer、`overscroll-behavior: contain`、`closedby="any"` 及不支持浏览器的指针坐标回退、`<h1 class="drawer-title">` 与 `@starting-style` 过渡），移除手写焦点循环与 `body.style.overflow` 锁定
+- **全局样式、对比度与动效偏好**：[main.css](web/src/styles/main.css) 补充标准 `scrollbar-color`（低版本回退置入 `@supports not` 块）、提亮 `--text-muted` 与控件边框 `--border-control` 以满足 WCAG AA 对比度、改用 `100dvh` 视口高度与 `.page-body` 容器查询（`@container`）、全局补齐 `:focus-visible`、Windows 高对比度（`forced-colors: active`）与 `prefers-reduced-motion: reduce` 适配，并为长日志行启用 `content-visibility: auto`
+- **SPA 页面标题、导航与 Toast 可访问性**：路由切换自动更新 `document.title`；侧边栏补齐 Skip Link、`aria-label="主导航"` 与装饰图标 `aria-hidden="true"`；Toast 容器补充 `role="region"` / `aria-live` / `role="alert"` 与手动关闭按钮；`AppSlider` 改用 `touch-action: pan-y` 保留纵向滚动；`stores/app.js` 与测试工具清理 `legacy-scan` 检出的旧模式
+
+### Fixed
+
+- **中文输入法（IME）按回车误提交**：对话调试、消息日志搜索、群组添加、实例新建/重命名与插件市场源地址输入框统一改为 `@keydown.enter` 并过滤 `isComposing` 组合态按键
+- **表单标签、表格、页签与交互嵌套语义**：全站 46 处表单 `<label>` 补齐 `for`/`id` 关联；全站 5 处数据表补齐 `.visually-hidden` `<caption>` 与 `<th scope="col">`；插件管理与消息日志页签补齐 `role="tablist"` / `role="tab"` / `aria-selected`；修复消息日志会话列表项内 `<div role="button">` 嵌套删除 `<button>` 的结构问题；登录页与首次配置向导补齐 `<main>`、`<h1>`、密码显隐切换与语义化 `<progress>`
+
 ## \[1.23.2-rc2] - 2026-12-06（预发布：升级 qingci-plugin-sdk 1.16.0 与依赖更新）
 
 同步升级插件协议层至 `qingci-plugin-sdk 1.16.0` 并合并近期依赖更新，自 `1.23.2-rc1` 升级无需改配置。
