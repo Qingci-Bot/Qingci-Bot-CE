@@ -161,8 +161,13 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   cursor: pointer;
-  touch-action: none;
-  outline: none;
+  touch-action: pan-y;
+}
+
+.app-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .app-slider::before {

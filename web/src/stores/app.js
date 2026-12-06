@@ -139,7 +139,7 @@ export const useAppStore = defineStore('app', () => {
   const botConnected = ref(false);
   const platforms = ref([]);
   const plugins = ref([]);
-  const config = reactive(JSON.parse(JSON.stringify(defaultConfig)));
+  const config = reactive(structuredClone(defaultConfig));
   const llmPresets = ref({});
   const logs = ref([]);
   const loading = ref(false);

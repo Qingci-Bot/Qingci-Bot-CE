@@ -108,15 +108,18 @@ const permissionLabel = (p) => {
     </div>
     <div v-else class="command-table-wrap">
       <table class="command-table">
+        <caption class="visually-hidden">
+          已注册命令列表
+        </caption>
         <thead>
           <tr>
-            <th>命令</th>
-            <th>插件</th>
-            <th>事件</th>
-            <th>权限</th>
-            <th>优先级</th>
-            <th>状态</th>
-            <th>操作</th>
+            <th scope="col">命令</th>
+            <th scope="col">插件</th>
+            <th scope="col">事件</th>
+            <th scope="col">权限</th>
+            <th scope="col">优先级</th>
+            <th scope="col">状态</th>
+            <th scope="col">操作</th>
           </tr>
         </thead>
         <tbody>

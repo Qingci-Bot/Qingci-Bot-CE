@@ -152,8 +152,11 @@ function formatDate(ts) {
   </div>
 
   <div class="page-body">
-    <div class="tabs">
+    <div class="tabs" role="tablist" aria-label="日志视图切换">
       <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'messages'"
         class="tab"
         :class="{ active: activeTab === 'messages' }"
         @click="switchTab('messages')"
@@ -161,6 +164,9 @@ function formatDate(ts) {
         消息流
       </button>
       <button
+        type="button"
+        role="tab"
+        :aria-selected="activeTab === 'sessions'"
         class="tab"
         :class="{ active: activeTab === 'sessions' }"
         @click="switchTab('sessions')"
@@ -177,18 +183,19 @@ function formatDate(ts) {
             {{ wsConnected ? '实时推送中' : '推送断开' }}
           </span>
         </div>
-        <div class="input-group search-bar">
+        <search class="input-group search-bar">
           <div class="form-group">
             <input
               v-model="keyword"
-              type="text"
+              type="search"
               placeholder="搜索关键词 / 用户 ID / 群组 ID"
               aria-label="消息搜索关键词"
-              @keyup.enter="search"
+              enterkeyhint="search"
+              @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && search()"
             />
           </div>
-          <button class="btn btn-secondary btn-sm" @click="search">搜索</button>
-        </div>
+          <button type="button" class="btn btn-secondary btn-sm" @click="search">搜索</button>
+        </search>
       </div>
 
       <div class="log-container">
@@ -243,18 +250,13 @@ function formatDate(ts) {
           <div class="icon">🗨</div>
           <div>暂无会话，与 Bot 对话后自动生成</div>
         </div>
-        <div
-          v-for="s in sessions"
-          :key="s.session_key"
-          class="session-item"
-          role="button"
-          tabindex="0"
-          :aria-label="`查看会话 ${s.session_key}`"
-          @click="openSession(s.session_key)"
-          @keydown.enter.prevent="openSession(s.session_key)"
-          @keydown.space.prevent="openSession(s.session_key)"
-        >
-          <div class="session-main">
+        <div v-for="s in sessions" :key="s.session_key" class="session-item">
+          <button
+            type="button"
+            class="session-main-btn"
+            :aria-label="`查看会话 ${s.session_key}`"
+            @click="openSession(s.session_key)"
+          >
             <div class="session-title">
               {{ s.group_id ? `群组 ${s.group_id} · 用户 ${s.user_id}` : `私聊 ${s.user_id}` }}
               <span class="tag" style="margin-left: 8px">{{ s.message_count }} 条</span>
@@ -262,11 +264,12 @@ function formatDate(ts) {
             <div class="session-meta">
               {{ s.session_key }} · 最后活跃 {{ formatDate(s.last_active) }}
             </div>
-          </div>
+          </button>
           <button
+            type="button"
             class="btn btn-danger btn-sm"
             :aria-label="`删除会话 ${s.session_key}`"
-            @click.stop="removeSession(s.session_key)"
+            @click="removeSession(s.session_key)"
           >
             删除
           </button>
@@ -336,17 +339,23 @@ function formatDate(ts) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--border-color);
-  cursor: pointer;
   transition: background 0.2s;
 }
 .session-item:hover {
   background: rgba(255, 255, 255, 0.03);
 }
-.session-main {
+.session-main-btn {
   flex: 1;
   min-width: 0;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
 }
 .session-title {
   font-size: 14px;

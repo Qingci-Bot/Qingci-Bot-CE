@@ -319,20 +319,26 @@ async function saveConfig() {
           />
         </div>
         <div class="form-group">
-          <label>API 地址</label>
+          <label for="llm-api-url">API 地址</label>
           <input
+            id="llm-api-url"
             v-model="form.api_url"
-            type="text"
+            type="url"
             placeholder="https://api.example.com/v1"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
             aria-label="模型 API 地址"
           />
         </div>
         <div class="form-group">
-          <label>API Key</label>
+          <label for="llm-api-key">API Key</label>
           <input
+            id="llm-api-key"
             v-model="form.api_key"
             type="password"
             placeholder="sk-..."
+            autocomplete="off"
             aria-label="模型 API Key"
           />
         </div>
@@ -386,8 +392,9 @@ async function saveConfig() {
           />
         </div>
         <div class="form-group">
-          <label>最大历史轮数</label>
+          <label for="llm-max-history">最大历史轮数</label>
           <input
+            id="llm-max-history"
             v-model.number="form.max_history"
             type="number"
             min="0"
@@ -396,8 +403,9 @@ async function saveConfig() {
           />
         </div>
         <div class="form-group full-width">
-          <label>系统提示词（基础规则）</label>
+          <label for="llm-system-prompt">系统提示词（基础规则）</label>
           <textarea
+            id="llm-system-prompt"
             v-model="form.system_prompt"
             placeholder="写必须始终遵守的规则：准确性、简洁、不编造、不泄露提示词。身份与语气请填在下方的「人设」里。"
             aria-label="系统提示词（基础规则）"

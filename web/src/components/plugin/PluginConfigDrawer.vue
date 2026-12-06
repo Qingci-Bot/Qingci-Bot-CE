@@ -156,7 +156,7 @@ async function save() {
     <div v-else class="config-form">
       <div v-if="fields.length === 0" class="empty-state">该插件无配置字段</div>
       <div v-for="field in fields" :key="field.key" class="config-field">
-        <label class="config-label">
+        <label :for="`plugin-cfg-${field.key}`" class="config-label">
           <span class="config-title">
             {{ field.title }}
             <span v-if="field.required" class="required-mark" title="必填">*</span>
@@ -165,11 +165,13 @@ async function save() {
         </label>
         <AppSwitch
           v-if="field.type === 'boolean'"
+          :id="`plugin-cfg-${field.key}`"
           v-model="values[field.key]"
           :aria-label="field.title || field.key"
         />
         <textarea
           v-else-if="isComplexType(field)"
+          :id="`plugin-cfg-${field.key}`"
           class="config-input config-textarea"
           :value="complexText(field)"
           rows="4"
@@ -179,6 +181,7 @@ async function save() {
         />
         <input
           v-else
+          :id="`plugin-cfg-${field.key}`"
           v-model="values[field.key]"
           :type="inputType(field)"
           class="config-input"

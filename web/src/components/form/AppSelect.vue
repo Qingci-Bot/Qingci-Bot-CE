@@ -191,7 +191,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
   min-width: 0;
   padding: 11px 14px;
   background: rgba(15, 23, 42, 0.6);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 14px;
@@ -209,9 +209,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocClick));
 
 .as-trigger:focus-visible,
 .is-open .as-trigger {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16);
 }
 
 .as-value {

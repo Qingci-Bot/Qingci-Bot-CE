@@ -83,7 +83,7 @@ function toggle() {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-control);
   border-radius: 4px;
   background: rgba(15, 23, 42, 0.6);
   transition:
@@ -96,11 +96,12 @@ function toggle() {
 }
 
 .app-checkbox:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
 }
 
 .app-checkbox:focus-visible .ac-box {
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.18);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.24);
 }
 
 .is-checked .ac-box {

@@ -145,7 +145,7 @@ async function removeGroup(group) {
                 type="text"
                 placeholder="输入群组 ID 添加"
                 aria-label="要添加的群组 ID"
-                @keyup.enter="addGroup"
+                @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && addGroup()"
               />
             </div>
             <button
@@ -184,12 +184,15 @@ async function removeGroup(group) {
       </div>
 
       <table v-else class="table">
+        <caption class="visually-hidden">
+          群组独立配置列表
+        </caption>
         <thead>
           <tr>
-            <th class="col-group-id">群组 ID</th>
-            <th class="col-enabled">启用</th>
-            <th>触发模式</th>
-            <th class="col-actions">操作</th>
+            <th scope="col" class="col-group-id">群组 ID</th>
+            <th scope="col" class="col-enabled">启用</th>
+            <th scope="col">触发模式</th>
+            <th scope="col" class="col-actions">操作</th>
           </tr>
         </thead>
         <tbody>

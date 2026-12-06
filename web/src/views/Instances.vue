@@ -269,7 +269,10 @@ function submitRename(inst) {
             type="text"
             placeholder="实例名（字母/数字/-/_）"
             aria-label="新实例名称"
-            @keyup.enter="doCreate"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && doCreate()"
           />
           <AppSelect
             v-model="createPlatform"
@@ -287,7 +290,7 @@ function submitRename(inst) {
             type="text"
             placeholder="描述（可选）"
             aria-label="新实例描述（可选）"
-            @keyup.enter="doCreate"
+            @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && doCreate()"
           />
           <input
             v-model="createPort"
@@ -296,7 +299,7 @@ function submitRename(inst) {
             max="65535"
             placeholder="端口（可选，默认 8080 起自动分配）"
             aria-label="新实例端口（可选）"
-            @keyup.enter="doCreate"
+            @keydown.enter="(e) => !(e.isComposing || e.keyCode === 229) && doCreate()"
           />
         </div>
         <div class="create-form-hint">
@@ -314,15 +317,18 @@ function submitRename(inst) {
       <!-- 实例表格 -->
       <div v-else-if="store.instances.length" class="table-wrap">
         <table class="table">
+          <caption class="visually-hidden">
+            Bot 实例列表
+          </caption>
           <thead>
             <tr>
-              <th class="col-status">状态</th>
-              <th>名称</th>
-              <th class="col-platform">平台</th>
-              <th class="col-num">端口</th>
-              <th class="col-adapters">启用的适配器</th>
-              <th class="col-num">数据</th>
-              <th class="col-actions">操作</th>
+              <th scope="col" class="col-status">状态</th>
+              <th scope="col">名称</th>
+              <th scope="col" class="col-platform">平台</th>
+              <th scope="col" class="col-num">端口</th>
+              <th scope="col" class="col-adapters">启用的适配器</th>
+              <th scope="col" class="col-num">数据</th>
+              <th scope="col" class="col-actions">操作</th>
             </tr>
           </thead>
           <tbody>
@@ -343,8 +349,10 @@ function submitRename(inst) {
                     class="rename-input"
                     placeholder="字母/数字/-/_"
                     aria-label="新实例名称"
-                    @keyup.enter="submitRename(inst)"
-                    @keyup.esc="cancelRename"
+                    @keydown.enter="
+                      (e) => !(e.isComposing || e.keyCode === 229) && submitRename(inst)
+                    "
+                    @keydown.esc="cancelRename"
                   />
                   <button class="btn btn-primary btn-sm" @click="submitRename(inst)">确定</button>
                   <button class="btn btn-secondary btn-sm" @click="cancelRename">取消</button>

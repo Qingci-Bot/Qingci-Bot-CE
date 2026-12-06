@@ -345,16 +345,19 @@ const platformSummaryDetail = computed(() => {
 </script>
 
 <template>
-  <div class="wizard-page">
+  <main class="wizard-page">
     <div class="wizard-card">
       <div class="wizard-header">
         <div class="wizard-brand">
           <img :src="logoSrc" alt="Qingci-Bot CE" class="wizard-brand-icon" />
-          <div class="wizard-logo">Qingci-Bot CE</div>
+          <h1 class="wizard-logo">Qingci-Bot CE</h1>
         </div>
         <div class="wizard-subtitle">首次配置引导</div>
         <div class="wizard-progress">
-          <div class="progress-bar">
+          <progress class="visually-hidden" :value="step" :max="totalSteps">
+            步骤 {{ step }} / {{ totalSteps }}
+          </progress>
+          <div class="progress-bar" aria-hidden="true">
             <div class="progress-fill" :style="{ width: progressPercent + '%' }" />
           </div>
           <div class="progress-text">步骤 {{ step }} / {{ totalSteps }}</div>
@@ -363,7 +366,7 @@ const platformSummaryDetail = computed(() => {
 
       <!-- Step 1: 选择接入平台与管理员 -->
       <div v-if="step === 1" class="wizard-step fade-in">
-        <div class="step-title">选择接入平台</div>
+        <h2 class="step-title">选择接入平台</h2>
         <div class="step-desc">
           选择机器人要接入的消息平台，稍后也可在「系统设置」中启用更多平台
         </div>
@@ -386,10 +389,11 @@ const platformSummaryDetail = computed(() => {
           <template v-if="platform === 'onebot'">
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label"
+                <label for="wiz-ob11-port" class="form-label"
                   >OneBot 11 端口 <span class="optional">（默认 3001）</span></label
                 >
                 <input
+                  id="wiz-ob11-port"
                   v-model="onebotPort"
                   type="text"
                   class="form-input"
@@ -398,10 +402,11 @@ const platformSummaryDetail = computed(() => {
                 />
               </div>
               <div class="form-group">
-                <label class="form-label"
+                <label for="wiz-ob11-token" class="form-label"
                   >Access Token <span class="optional">（可选）</span></label
                 >
                 <input
+                  id="wiz-ob11-token"
                   v-model="onebotAccessToken"
                   type="password"
                   class="form-input"
@@ -417,10 +422,11 @@ const platformSummaryDetail = computed(() => {
           <template v-else-if="platform === 'onebot12'">
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label"
+                <label for="wiz-ob12-port" class="form-label"
                   >OneBot 12 端口 <span class="optional">（默认 3002）</span></label
                 >
                 <input
+                  id="wiz-ob12-port"
                   v-model="onebot12Port"
                   type="text"
                   class="form-input"
@@ -429,10 +435,11 @@ const platformSummaryDetail = computed(() => {
                 />
               </div>
               <div class="form-group">
-                <label class="form-label"
+                <label for="wiz-ob12-token" class="form-label"
                   >Access Token <span class="optional">（可选）</span></label
                 >
                 <input
+                  id="wiz-ob12-token"
                   v-model="onebot12AccessToken"
                   type="password"
                   class="form-input"
@@ -447,10 +454,11 @@ const platformSummaryDetail = computed(() => {
           <!-- Telegram -->
           <template v-else-if="platform === 'telegram'">
             <div class="form-group">
-              <label class="form-label"
+              <label for="wiz-tg-token" class="form-label"
                 >Telegram Bot Token <span class="optional">（从 @BotFather 获取）</span></label
               >
               <input
+                id="wiz-tg-token"
                 v-model="telegramBotToken"
                 type="password"
                 class="form-input"
@@ -465,10 +473,11 @@ const platformSummaryDetail = computed(() => {
           <template v-else-if="platform === 'qq'">
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label"
+                <label for="wiz-qq-appid" class="form-label"
                   >AppID <span class="optional">（QQ 开放平台）</span></label
                 >
                 <input
+                  id="wiz-qq-appid"
                   v-model="qqAppId"
                   type="text"
                   class="form-input"
@@ -478,8 +487,9 @@ const platformSummaryDetail = computed(() => {
                 />
               </div>
               <div class="form-group">
-                <label class="form-label">AppSecret</label>
+                <label for="wiz-qq-secret" class="form-label">AppSecret</label>
                 <input
+                  id="wiz-qq-secret"
                   v-model="qqAppSecret"
                   type="password"
                   class="form-input"
@@ -495,10 +505,11 @@ const platformSummaryDetail = computed(() => {
           </template>
 
           <div class="form-group" style="margin-top: 10px">
-            <label class="form-label"
+            <label for="wiz-admin-id" class="form-label"
               >超级管理员 ID <span class="optional">（可选，拥有全部管理权限）</span></label
             >
             <input
+              id="wiz-admin-id"
               v-model="adminId"
               type="text"
               class="form-input"
@@ -511,7 +522,7 @@ const platformSummaryDetail = computed(() => {
 
       <!-- Step 2: 配置 AI 模型（LLM） -->
       <div v-if="step === 2" class="wizard-step fade-in">
-        <div class="step-title">配置 AI 模型（LLM）</div>
+        <h2 class="step-title">配置 AI 模型（LLM）</h2>
         <div class="step-desc">选择大模型服务商并填写连接凭据，也可先跳过稍后再配</div>
 
         <div class="checkbox-row skip-llm-row">
@@ -538,8 +549,9 @@ const platformSummaryDetail = computed(() => {
           </div>
 
           <div v-if="provider !== 'ollama'" class="form-group">
-            <label class="form-label">API Key</label>
+            <label for="wiz-llm-key" class="form-label">API Key</label>
             <input
+              id="wiz-llm-key"
               v-model="apiKey"
               type="password"
               class="form-input"
@@ -551,13 +563,14 @@ const platformSummaryDetail = computed(() => {
 
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label"
+              <label for="wiz-llm-url" class="form-label"
                 >API 地址
                 <span class="optional">{{
                   provider === 'custom' ? '（必填）' : '（可选）'
                 }}</span></label
               >
               <input
+                id="wiz-llm-url"
                 v-model="apiUrl"
                 type="text"
                 class="form-input"
@@ -567,8 +580,11 @@ const platformSummaryDetail = computed(() => {
             </div>
 
             <div class="form-group">
-              <label class="form-label">模型名称 <span class="optional">（可选）</span></label>
+              <label for="wiz-llm-model" class="form-label"
+                >模型名称 <span class="optional">（可选）</span></label
+              >
               <input
+                id="wiz-llm-model"
                 v-model="model"
                 type="text"
                 class="form-input"
@@ -602,7 +618,7 @@ const platformSummaryDetail = computed(() => {
 
       <!-- Step 3: 确认摘要 -->
       <div v-if="step === 3" class="wizard-step fade-in">
-        <div class="step-title">确认初始配置</div>
+        <h2 class="step-title">确认初始配置</h2>
         <div class="step-desc">确认无误后点击「完成配置」进入控制台</div>
 
         <div class="summary-card">
@@ -666,7 +682,7 @@ const platformSummaryDetail = computed(() => {
         </button>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <style scoped>

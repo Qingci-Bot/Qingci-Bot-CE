@@ -2,18 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPLv3 Section 7: see NOTICE
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import Drawer from './Drawer.vue';
-import { cleanupMounted, keydown, mount } from '../test-utils/mount.js';
+import { cleanupMounted, mount } from '../test-utils/mount.js';
 
 afterEach(cleanupMounted);
-
-async function flush() {
-  await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, 280));
-  await nextTick();
-}
 
 function slots() {
   return {
@@ -25,77 +19,67 @@ function slots() {
 }
 
 describe('Drawer', () => {
-  it('以模态对话框打开：锁定背景、移入焦点并关联标题', async () => {
-    const trigger = document.createElement('button');
-    document.body.appendChild(trigger);
-    trigger.focus();
+  it('以原生模态 <dialog> 打开并关联标题与关闭按钮', async () => {
     const view = mount(Drawer, { open: true, title: '插件配置' }, slots());
-    await flush();
+    await nextTick();
 
-    const dialog = document.body.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('dialog.drawer-dialog');
     expect(dialog).not.toBeNull();
-    expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toContain(
-      '插件配置',
-    );
-    expect(document.activeElement).toBe(dialog);
-    expect(document.body.style.overflow).toBe('hidden');
-    expect(document.body.querySelector('.drawer-close').getAttribute('aria-label')).toBe(
-      '关闭对话框',
-    );
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(dialog.getAttribute('closedby')).toBe('any');
+    expect(dialog.getAttribute('role')).toBeNull();
+    expect(dialog.getAttribute('aria-modal')).toBeNull();
+
+    const heading = document.getElementById(dialog.getAttribute('aria-labelledby'));
+    expect(heading?.tagName).toBe('H1');
+    expect(heading?.textContent).toContain('插件配置');
+    expect(dialog.querySelector('.drawer-close')?.getAttribute('aria-label')).toBe('关闭对话框');
     view.unmount();
   });
 
-  it('Tab 与 Shift+Tab 在抽屉内部循环', async () => {
-    mount(Drawer, { open: true, title: '焦点测试' }, slots());
-    await flush();
-    const first = document.body.querySelector('.drawer-close'); // 关闭按钮是首个可聚焦项
-    const last = document.body.querySelector('.last');
-
-    last.focus();
-    keydown(document, 'Tab');
-    expect(document.activeElement).toBe(first);
-    keydown(document, 'Tab', { shiftKey: true });
-    expect(document.activeElement).toBe(last);
+  it('无标题时回退为 aria-label="对话框"', async () => {
+    const view = mount(Drawer, { open: true }, slots());
+    await nextTick();
+    const dialog = document.querySelector('dialog.drawer-dialog');
+    expect(dialog.getAttribute('aria-labelledby')).toBeNull();
+    expect(dialog.getAttribute('aria-label')).toBe('对话框');
+    view.unmount();
   });
 
-  it('Esc 关闭后恢复背景滚动并把焦点归还触发器', async () => {
-    const trigger = document.createElement('button');
-    document.body.appendChild(trigger);
-    trigger.focus();
-    const view = mount(Drawer, { open: true, title: '关闭测试' }, slots());
-    await flush();
+  it('原生 cancel 事件拦截默认关闭并向父级发出 close', async () => {
+    const onClose = vi.fn();
+    const view = mount(Drawer, { open: true, title: 'Esc 测试', onClose }, slots());
+    await nextTick();
+
+    const dialog = document.querySelector('dialog.drawer-dialog');
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
     await view.setProps({ open: false });
-    keydown(document, 'Escape'); // 已关闭时不得干扰其他组件
-    expect(document.body.style.overflow).toBe('');
-    await flush();
-    expect(document.activeElement).toBe(trigger);
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('Esc 向父级发出 close，由父级关闭后恢复状态', async () => {
-    const trigger = document.createElement('button');
-    document.body.appendChild(trigger);
-    trigger.focus();
-    const view = mount(Drawer, {
-      open: true,
-      title: 'Esc 测试',
-      onClose: () => view.setProps({ open: false }),
-    });
-    await flush();
-    keydown(document, 'Escape');
-    await flush();
-    await flush();
-    expect(view.current.open).toBe(false);
-    expect(document.body.style.overflow).toBe('');
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it('打开状态直接卸载也会释放背景滚动', async () => {
-    const view = mount(Drawer, { open: true, title: '卸载测试' });
-    await flush();
-    expect(document.body.style.overflow).toBe('hidden');
+    await nextTick();
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(dialog.querySelector('.drawer-panel')).toBeNull();
     view.unmount();
-    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('点击关闭按钮向父级发出 close', async () => {
+    const onClose = vi.fn();
+    const view = mount(Drawer, { open: true, title: '按钮关闭', onClose }, slots());
+    await nextTick();
+
+    document.querySelector('.drawer-close').click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('卸载时清理打开状态', async () => {
+    const view = mount(Drawer, { open: true, title: '卸载测试' }, slots());
+    await nextTick();
+    const dialog = document.querySelector('dialog.drawer-dialog');
+    expect(dialog.hasAttribute('open')).toBe(true);
+    view.unmount();
+    expect(document.querySelector('dialog.drawer-dialog')).toBeNull();
   });
 });
