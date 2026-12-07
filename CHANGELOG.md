@@ -5,6 +5,23 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.2] - 2026-12-07（正式版：Web UI「青瓷·墨夜」升级、无障碍加固、SDK 1.16 与 QQ/记忆修复）
+
+1.23.2 正式版汇聚了 `rc1`–`rc5` 全部改进与修复，自 `1.23.1` 升级无需改配置。
+
+### Changed
+
+- **Web UI「青瓷·墨夜」视觉升级与交互优化**：收敛为深墨夜层级表面与青瓷金/天青配色体系，移除背景漂移与静态卡片悬停跳动，建立三档正文尺度与 `tabular-nums` 对齐，仪表盘去水印与卡片嵌套；将「系统设置」与「LLM 配置」的保存操作移至固定页头右上角常驻，无需滑到底部即可保存
+- **Web 前端现代化与无障碍全面加固**：通用抽屉升级为原生 `<dialog>.showModal()`；补齐全站 46 处 `<label for/id>`、5 处表格 `<caption>`/`scope`、页签 ARIA 角色、路由 `document.title` 同步、Skip Link、Toast 实时区域与关闭按钮、标准 `scrollbar-color`、全局 `:focus-visible` / `forced-colors` / `prefers-reduced-motion` 及长日志 `content-visibility: auto`
+- **升级插件 SDK 至 `qingci-plugin-sdk >= 1.16.0` 与依赖更新**：同步升级插件协议层与 `bot/plugin/abi.py` ABI 范围，合并 Electron `45.6.0`、Web 前端与 CI Action 更新，升级 `filelock >= 4.3.0` 修复 CVE
+- **内置 `memory` 插件事实提炼增强与日志可观测性**：按句子/子句过滤疑问句，扩展职业身份、地域、过敏/忌口、学习、宠物与习惯等高价值个人事实规则，新增记忆落库记 `INFO` 日志
+
+### Fixed
+
+- **修复 QQ 官方机器人 Resume 后误报离线**：`QQAdapter` 收到网关 `RESUMED` 事件（或补发期间消息先达）时恢复 `_ready = True`、归零连续错误计数并刷新心跳，修复挂机数小时后 `/status` 与 Web 面板一直显示「离线 / 等待平台连接」的问题
+- **修复 QQ 官方机器人 / OneBot 12 非数字 OpenID 导致记忆插件失效**：引入 `normalize_scope_id()` 兼容数字 ID 与非数字 OpenID（存量 `memory.db` 无需迁移），修复对话注入、观察、`/memory` 命令及超管鉴权中的 `int(user_id)` 报错
+- **修复全站 Web UI 逐页缺陷与后端细节**：修复中文输入法（IME）按回车误提交、消息会话行嵌套按钮、移动端侧边栏/操作栏/实例表格布局、Toast 堆叠与 404 面包屑、各页面接口失败错误态、`main.py --no-bot` 未初始化数据库表及敏感词 `data/` 路径重复拼接（完整逐项记录见下方 `1.23.2-rc1`–`rc5`）
+
 ## \[1.23.2-rc5] - 2026-12-07（预发布：修复 QQ 官方机器人 Resume 误报离线与配置页右上角常驻保存）
 
 修复 QQ 官方机器人挂机触发网关重连（`op=7` / `RESUMED`）后误报离线的问题，并优化配置页保存按钮交互，自 `1.23.2-rc4` 升级无需改配置。
