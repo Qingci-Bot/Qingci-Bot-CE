@@ -212,9 +212,17 @@ async function saveConfigJson() {
 </script>
 
 <template>
-  <div class="page-header">
-    <h1>系统设置</h1>
-    <p>配置 Bot 行为、触发条件与各平台连接参数</p>
+  <div class="page-header page-header-row">
+    <div>
+      <h1>系统设置</h1>
+      <p>配置 Bot 行为、触发条件与各平台连接参数</p>
+    </div>
+    <div class="page-header-actions">
+      <span v-if="formDirty" class="unsaved-hint" role="status">有未保存的更改</span>
+      <button type="button" class="btn btn-primary" :disabled="saving" @click="saveConfig">
+        <span aria-hidden="true">✓</span> {{ saving ? '保存中' : '保存设置' }}
+      </button>
+    </div>
   </div>
 
   <div class="page-body">
@@ -614,16 +622,6 @@ async function saveConfigJson() {
         aria-label="完整配置 JSON 编辑器"
       />
     </div>
-
-    <div class="card fade-in">
-      <div class="card-header">
-        <div class="card-title">保存更改</div>
-        <button class="btn btn-primary" :disabled="saving" @click="saveConfig">
-          <span>✓</span> {{ saving ? '保存中' : '保存设置' }}
-        </button>
-      </div>
-      <div v-if="formDirty" class="unsaved-banner">有未保存的更改，点击「保存设置」后生效。</div>
-    </div>
   </div>
 </template>
 
@@ -683,5 +681,10 @@ async function saveConfigJson() {
   background: rgba(56, 189, 248, 0.08);
   color: var(--blue, #38bdf8);
   font-size: 13px;
+}
+.unsaved-hint {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent-light);
 }
 </style>

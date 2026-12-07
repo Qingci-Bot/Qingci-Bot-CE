@@ -907,3 +907,55 @@ async def test_heartbeat_sends_when_ack_fresh(adapter):
         pass
 
     assert sent, "心跳没发出去"
+
+
+async def test_on_dispatch_resumed_restores_connected_state(adapter):
+    """op=7 / 重连走 Resume 收到 RESUMED 后必须恢复 _ready 与 is_connected"""
+    reconnected: list[bool] = []
+    adapter.on_reconnect(lambda: reconnected.append(True))
+
+    adapter._running = True
+    adapter._ready = False
+    adapter.consecutive_errors = 2
+    adapter._disconnected_notified = False
+
+    await adapter._on_dispatch({"op": 0, "s": 42, "t": "RESUMED", "d": ""})
+    assert adapter._ready is True
+    assert adapter.is_connected is True
+    assert adapter.consecutive_errors == 0
+    assert reconnected == []  # 未触发过断连告警时，正常 op=7 重连不应误报重连
+
+    # 若此前曾通知过离线，RESUMED 时应重置标记并广播重连
+    adapter._ready = False
+    adapter._disconnected_notified = True
+    await adapter._on_dispatch({"op": 0, "s": 43, "t": "RESUMED", "d": ""})
+    assert adapter.is_connected is True
+    assert adapter._disconnected_notified is False
+    assert reconnected == [True]
+
+
+async def test_on_dispatch_message_during_resume_marks_connected_before_handler(adapter):
+    """Resume 补发期间消息先于 RESUMED 到达时，handler 内看到的 is_connected 应为 True"""
+    observed_connected: list[bool] = []
+
+    async def _handler(_event):
+        observed_connected.append(adapter.is_connected)
+
+    adapter.on_event(_handler)
+    adapter._running = True
+    adapter._ready = False
+
+    await adapter._on_dispatch(
+        {
+            "op": 0,
+            "s": 44,
+            "t": "C2C_MESSAGE_CREATE",
+            "d": {
+                "id": "msg-resume-1",
+                "content": "/status",
+                "author": {"user_openid": "openid-abc"},
+            },
+        }
+    )
+    assert observed_connected == [True]
+    assert adapter.is_connected is True

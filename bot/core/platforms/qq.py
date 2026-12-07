@@ -685,12 +685,16 @@ class QQAdapter(PlatformAdapter):
             await self._on_ready(data if isinstance(data, dict) else {})
             return
         if event_type == "RESUMED":
-            logger.info("QQ 网关会话已恢复，补发完成")
-            await self.notify_reconnected()
+            await self._on_resumed()
             return
         if not isinstance(data, dict):
             return
         if event_type in (_EVENT_GROUP, _EVENT_C2C):
+            # Resume 补发期间消息事件可能先于 RESUMED 到达；已收到网关下发的业务事件
+            # 说明会话已连通，提前标记就绪，避免补发的 /status 误报「离线」
+            if self._running and not self._ready:
+                self._ready = True
+                self._last_heartbeat = time.time()
             await self._handle_message_event(event_type, data)
             return
         # 其余事件（好友增删、群机器人增删等）以 meta 事件上报，供插件按需消费
@@ -719,6 +723,23 @@ class QQAdapter(PlatformAdapter):
                 self.heartbeat_interval,
             )
             await self.notify_connected()
+
+    async def _on_resumed(self) -> None:
+        """Resume 成功恢复会话：恢复就绪态并按需广播重连
+
+        之前仅记日志与广播重连、漏设 ``self._ready = True``，导致每次 ``op=7``
+        或服务端重启触发 Resume 后，适配器实际在线收发消息却一直把 ``is_connected``
+        报成 False（``/status`` 与 Web 面板均显示「离线」）。
+        """
+        self._ready = True
+        self.consecutive_errors = 0
+        self._last_heartbeat = time.time()
+        if self._disconnected_notified:
+            self._disconnected_notified = False
+            logger.info("QQ 网关会话已恢复，广播重连")
+            await self.notify_reconnected()
+        else:
+            logger.info("QQ 网关会话已恢复，补发完成")
 
     # ============ 入站消息归一化 ============
 

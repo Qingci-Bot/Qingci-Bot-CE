@@ -5,6 +5,18 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.23.2-rc5] - 2026-12-07（预发布：修复 QQ 官方机器人 Resume 误报离线与配置页右上角常驻保存）
+
+修复 QQ 官方机器人挂机触发网关重连（`op=7` / `RESUMED`）后误报离线的问题，并优化配置页保存按钮交互，自 `1.23.2-rc4` 升级无需改配置。
+
+### Fixed
+
+- **修复 QQ 官方机器人 Resume 后误报离线**：[qq.py](bot/core/platforms/qq.py) 收到网关 `RESUMED` 事件时恢复 `self._ready = True`、归零连续错误计数并刷新心跳时间（仅在曾触发断连告警时广播重连），且在 Resume 补发期间若业务消息先于 `RESUMED` 到达亦提前标记就绪，修复挂机数小时后 `/status` 与 Web 面板左下角一直显示「离线 / 等待平台连接」的问题
+
+### Changed
+
+- **配置页保存按钮常驻右上角**：将「系统设置」的「保存设置」（含未保存更改提示）与「LLM 配置」的「测试连接 / 保存配置」统一移至固定页头（`.page-header`）右上角，长页面滚动任意位置均可直接保存，并移除底部冗余的「保存更改」卡片
+
 ## \[1.23.2-rc4] - 2026-12-06（预发布：Web UI「青瓷·墨夜」视觉升级与记忆插件优化）
 
 汇聚 Web 管理端视觉设计重构与内置 `memory` 插件跨平台兼容和事实提炼增强，自 `1.23.2-rc3` 升级无需改配置。
