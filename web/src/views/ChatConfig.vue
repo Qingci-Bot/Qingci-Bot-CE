@@ -289,23 +289,26 @@ async function saveConfig() {
 </script>
 
 <template>
-  <div class="page-header">
-    <h1>LLM 配置</h1>
-    <p>配置大语言模型 API 参数与对话行为</p>
+  <div class="page-header page-header-row">
+    <div>
+      <h1>LLM 配置</h1>
+      <p>配置大语言模型 API 参数与对话行为</p>
+    </div>
+    <div class="page-header-actions">
+      <button type="button" class="btn btn-secondary" :disabled="testing" @click="testConnection">
+        <span :class="{ spin: testing }" aria-hidden="true">⟳</span>
+        {{ testing ? '测试中' : '测试连接' }}
+      </button>
+      <button type="button" class="btn btn-primary" :disabled="saving" @click="saveConfig">
+        <span aria-hidden="true">✓</span> {{ saving ? '保存中' : '保存配置' }}
+      </button>
+    </div>
   </div>
 
   <div class="page-body">
     <div class="card fade-in">
       <div class="card-header">
         <div class="card-title">模型设置</div>
-        <div class="action-bar">
-          <button class="btn btn-secondary" :disabled="testing" @click="testConnection">
-            <span :class="{ spin: testing }">⟳</span> {{ testing ? '测试中' : '测试连接' }}
-          </button>
-          <button class="btn btn-primary" :disabled="saving" @click="saveConfig">
-            <span>✓</span> {{ saving ? '保存中' : '保存配置' }}
-          </button>
-        </div>
       </div>
 
       <div class="form-grid">
@@ -579,20 +582,6 @@ async function saveConfig() {
         <strong>OpenAI:</strong> API 地址 https://api.openai.com/v1，模型 gpt-4o-mini<br />
         <strong>DeepSeek:</strong> API 地址 https://api.deepseek.com/v1，模型 deepseek-chat<br />
         <strong>Ollama:</strong> API 地址 http://localhost:11434，模型 llama3.1
-      </div>
-    </div>
-
-    <div class="card fade-in">
-      <div class="card-header">
-        <div class="card-title">保存更改</div>
-        <div class="action-bar">
-          <button class="btn btn-secondary" :disabled="testing" @click="testConnection">
-            <span :class="{ spin: testing }">⟳</span> {{ testing ? '测试中' : '测试连接' }}
-          </button>
-          <button class="btn btn-primary" :disabled="saving" @click="saveConfig">
-            <span>✓</span> {{ saving ? '保存中' : '保存配置' }}
-          </button>
-        </div>
       </div>
     </div>
   </div>

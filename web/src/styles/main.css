@@ -275,6 +275,22 @@ body::before {
   flex-shrink: 0;
 }
 
+.page-header.page-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 .page-header h1 {
   font-size: 26px;
   font-weight: 700;
