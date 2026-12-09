@@ -70,6 +70,8 @@ VERSION="${VERSION#v}"
 #
 # electron-builder 对桌面包内建同样的 `-` → `~` 转换（LinuxTargetHelper.getSanitizedVersion）。
 PKG_VERSION="${VERSION//-rc/~rc}"
+PKG_VERSION="${PKG_VERSION//-beta/~beta}"
+PKG_VERSION="${PKG_VERSION//-alpha/~alpha}"
 
 [ -d "$BUNDLE_DIR" ] || {
   echo "ERROR: 后端 onedir 不存在: $BUNDLE_DIR" >&2

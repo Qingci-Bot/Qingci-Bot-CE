@@ -37,6 +37,8 @@ ver="${VER_IN#v}"
 # 预发布：deb/rpm 元数据把 -rc 写成 ~rc（排序在正式版之前），
 # 文件名可能两种写法都出现（desktop 取 appInfo.version，server 脚本转 ~）。
 ver_pkg="${ver//-rc/~rc}"
+ver_pkg="${ver_pkg//-beta/~beta}"
+ver_pkg="${ver_pkg//-alpha/~alpha}"
 
 # 文件名里的架构标识：x64 / arm64（与 Windows / macOS 产物一致）
 token_of() {

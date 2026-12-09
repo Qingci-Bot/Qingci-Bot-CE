@@ -38,6 +38,76 @@ function defaultForm() {
 }
 
 const form = reactive(defaultForm());
+
+function defaultVoiceForm() {
+  return {
+    enabled: false,
+    reply_mode: 'reply_voice',
+    max_tts_chars: 300,
+    strip_markdown: true,
+    send_text_fallback: true,
+    transcode_onebot_silk: false,
+    stt: {
+      enabled: true,
+      provider: 'openai',
+      api_url: '',
+      api_key: '',
+      model: 'whisper-1',
+      language: 'zh',
+      model_dir: '',
+      text_field: 'text',
+    },
+    tts: {
+      enabled: true,
+      provider: 'edge',
+      voice: 'zh-CN-XiaoxiaoNeural',
+      model: 'tts-1',
+      api_url: '',
+      api_key: '',
+      speed: 1.0,
+      rate: '+0%',
+      pitch: '+0Hz',
+      ref_audio_path: '',
+      prompt_text: '',
+      prompt_lang: 'zh',
+      text_lang: 'zh',
+      reference_id: '',
+    },
+  };
+}
+
+const voiceForm = reactive(defaultVoiceForm());
+
+const VOICE_REPLY_MODES = [
+  { value: 'reply_voice', label: '收到语音时回语音（推荐）' },
+  { value: 'off', label: '仅手动 /tts 命令' },
+  { value: 'always', label: '所有聊天回复均转语音' },
+];
+
+const STT_PROVIDERS = [
+  { value: 'openai', label: 'OpenAI 兼容（Whisper / Groq / 硅基流动 SenseVoice）' },
+  { value: 'sherpa_onnx', label: '本地离线（Sherpa-ONNX）' },
+  { value: 'custom', label: '自定义 HTTP 接口' },
+];
+
+const TTS_PROVIDERS = [
+  { value: 'edge', label: 'Edge-TTS（免费免 Key，开箱即用）' },
+  { value: 'openai', label: 'OpenAI 兼容（OpenAI / 硅基流动 CosyVoice）' },
+  { value: 'gpt_sovits', label: 'GPT-SoVITS（自部署角色声线）' },
+  { value: 'fish_audio', label: 'Fish Audio（参考音色）' },
+];
+
+const EDGE_VOICE_OPTIONS = [
+  { value: 'zh-CN-XiaoxiaoNeural', label: '晓晓（女·温暖自然）' },
+  { value: 'zh-CN-XiaoyiNeural', label: '晓伊（女·活泼亲切）' },
+  { value: 'zh-CN-YunxiNeural', label: '云希（男·阳光少年）' },
+  { value: 'zh-CN-YunjianNeural', label: '云健（男·沉稳解说）' },
+  { value: 'zh-CN-YunyangNeural', label: '云扬（男·新闻播报）' },
+  { value: 'zh-CN-liaoning-XiaobeiNeural', label: '晓北（女·东北方言）' },
+  { value: 'zh-CN-shaanxi-XiaoniNeural', label: '晓妮（女·陕西方言）' },
+  { value: 'zh-TW-HsiaoChenNeural', label: '晓臻（女·台湾国语）' },
+  { value: 'zh-HK-HiuMaanNeural', label: '晓曼（女·粤语）' },
+];
 const testing = ref(false);
 const saving = ref(false);
 const fetchingModels = ref(false);
@@ -113,6 +183,44 @@ function resetForm() {
       : [],
     max_history: llm.max_history ?? 20,
     inject_capabilities: llm.inject_capabilities ?? true,
+  });
+
+  const v = store.config.voice || {};
+  const stt = v.stt || {};
+  const tts = v.tts || {};
+  Object.assign(voiceForm, {
+    enabled: v.enabled ?? false,
+    reply_mode: v.reply_mode ?? 'reply_voice',
+    max_tts_chars: v.max_tts_chars ?? 300,
+    strip_markdown: v.strip_markdown ?? true,
+    send_text_fallback: v.send_text_fallback ?? true,
+    transcode_onebot_silk: v.transcode_onebot_silk ?? false,
+    stt: {
+      enabled: stt.enabled ?? true,
+      provider: stt.provider ?? 'openai',
+      api_url: stt.api_url ?? '',
+      api_key: stt.api_key ?? '',
+      model: stt.model ?? 'whisper-1',
+      language: stt.language ?? 'zh',
+      model_dir: stt.model_dir ?? '',
+      text_field: stt.text_field ?? 'text',
+    },
+    tts: {
+      enabled: tts.enabled ?? true,
+      provider: tts.provider ?? 'edge',
+      voice: tts.voice ?? 'zh-CN-XiaoxiaoNeural',
+      model: tts.model ?? 'tts-1',
+      api_url: tts.api_url ?? '',
+      api_key: tts.api_key ?? '',
+      speed: tts.speed ?? 1.0,
+      rate: tts.rate ?? '+0%',
+      pitch: tts.pitch ?? '+0Hz',
+      ref_audio_path: tts.ref_audio_path ?? '',
+      prompt_text: tts.prompt_text ?? '',
+      prompt_lang: tts.prompt_lang ?? 'zh',
+      text_lang: tts.text_lang ?? 'zh',
+      reference_id: tts.reference_id ?? '',
+    },
   });
 }
 
@@ -277,6 +385,18 @@ async function saveConfig() {
             : s.args || [],
         url: s.url,
       })),
+    };
+    newConfig.voice = {
+      ...(store.config.voice || {}),
+      ...voiceForm,
+      stt: {
+        ...(store.config.voice?.stt || {}),
+        ...voiceForm.stt,
+      },
+      tts: {
+        ...(store.config.voice?.tts || {}),
+        ...voiceForm.tts,
+      },
     };
     await store.saveConfig(newConfig);
     showToast('success', 'LLM 配置已保存');
@@ -521,6 +641,362 @@ async function saveConfig() {
 
     <div class="card fade-in">
       <div class="card-header">
+        <div class="card-title">语音收发（STT / TTS）</div>
+      </div>
+      <div class="hint-text">
+        支持接收用户语音自动转文字（STT）以及回复语音或使用 <code>/tts</code> 合成语音（TTS）。 QQ
+        官方发送语音需安装可选依赖 <code>pip install 'qingci-bot-ce[voice]'</code> 以支持 SILK
+        转码。
+      </div>
+      <div class="mm-row">
+        <AppSwitch v-model="voiceForm.enabled" aria-label="启用语音收发" />
+        <span>启用语音收发</span>
+      </div>
+
+      <template v-if="voiceForm.enabled">
+        <div class="form-row" style="margin-top: 14px">
+          <div class="form-group">
+            <label for="voice-reply-mode">语音回复策略</label>
+            <AppSelect
+              id="voice-reply-mode"
+              v-model="voiceForm.reply_mode"
+              :options="VOICE_REPLY_MODES"
+            />
+          </div>
+          <div class="form-group">
+            <label for="voice-max-chars">自动语音最大字数（超长回退纯文本）</label>
+            <input
+              id="voice-max-chars"
+              v-model.number="voiceForm.max_tts_chars"
+              type="number"
+              min="20"
+              max="2000"
+              class="form-control"
+            />
+          </div>
+        </div>
+        <div class="mm-row">
+          <AppSwitch v-model="voiceForm.strip_markdown" aria-label="朗读前清理 Markdown 与链接" />
+          <span>朗读前清理 Markdown / 代码块 / URL</span>
+        </div>
+        <div class="mm-row">
+          <AppSwitch
+            v-model="voiceForm.send_text_fallback"
+            aria-label="合成或转码失败时自动回退纯文本"
+          />
+          <span>合成或转码失败时自动回退纯文本</span>
+        </div>
+
+        <div class="voice-subsection">
+          <div class="voice-subhead">
+            <strong>语音转文字（STT · 收语音）</strong>
+            <AppSwitch v-model="voiceForm.stt.enabled" aria-label="启用语音转文字" />
+          </div>
+          <template v-if="voiceForm.stt.enabled">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="stt-provider">STT 引擎</label>
+                <AppSelect
+                  id="stt-provider"
+                  v-model="voiceForm.stt.provider"
+                  :options="STT_PROVIDERS"
+                />
+              </div>
+              <div class="form-group">
+                <label for="stt-language">识别语言（留空自动检测）</label>
+                <input
+                  id="stt-language"
+                  v-model="voiceForm.stt.language"
+                  type="text"
+                  class="form-control"
+                  placeholder="zh"
+                />
+              </div>
+            </div>
+
+            <template v-if="voiceForm.stt.provider === 'openai'">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="stt-api-url">STT API 地址（留空回退主 LLM 地址）</label>
+                  <input
+                    id="stt-api-url"
+                    v-model="voiceForm.stt.api_url"
+                    type="text"
+                    class="form-control"
+                    placeholder="https://api.siliconflow.cn/v1"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="stt-model">STT 模型</label>
+                  <input
+                    id="stt-model"
+                    v-model="voiceForm.stt.model"
+                    type="text"
+                    class="form-control"
+                    placeholder="whisper-1 / FunAudioLLM/SenseVoiceSmall"
+                  />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="stt-api-key">STT API Key（留空回退主 LLM Key）</label>
+                <input
+                  id="stt-api-key"
+                  v-model="voiceForm.stt.api_key"
+                  type="password"
+                  class="form-control"
+                  autocomplete="off"
+                  placeholder="留空则复用上方 LLM API Key"
+                />
+              </div>
+            </template>
+
+            <template v-else-if="voiceForm.stt.provider === 'sherpa_onnx'">
+              <div class="form-group">
+                <label for="stt-model-dir">本地 ONNX 模型目录（含 model.onnx 与 tokens.txt）</label>
+                <input
+                  id="stt-model-dir"
+                  v-model="voiceForm.stt.model_dir"
+                  type="text"
+                  class="form-control"
+                  placeholder="/path/to/sherpa-onnx-sense-voice"
+                />
+              </div>
+            </template>
+
+            <template v-else>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="stt-custom-url">自定义 STT 接口 URL</label>
+                  <input
+                    id="stt-custom-url"
+                    v-model="voiceForm.stt.api_url"
+                    type="text"
+                    class="form-control"
+                    placeholder="http://127.0.0.1:8080/inference"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="stt-text-field">响应 JSON 文本字段名</label>
+                  <input
+                    id="stt-text-field"
+                    v-model="voiceForm.stt.text_field"
+                    type="text"
+                    class="form-control"
+                    placeholder="text"
+                  />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="stt-custom-key">Bearer Token（可选）</label>
+                <input
+                  id="stt-custom-key"
+                  v-model="voiceForm.stt.api_key"
+                  type="password"
+                  class="form-control"
+                  autocomplete="off"
+                />
+              </div>
+            </template>
+          </template>
+        </div>
+
+        <div class="voice-subsection">
+          <div class="voice-subhead">
+            <strong>文字转语音（TTS · 发语音）</strong>
+            <AppSwitch v-model="voiceForm.tts.enabled" aria-label="启用文字转语音" />
+          </div>
+          <template v-if="voiceForm.tts.enabled">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="tts-provider">TTS 引擎</label>
+                <AppSelect
+                  id="tts-provider"
+                  v-model="voiceForm.tts.provider"
+                  :options="TTS_PROVIDERS"
+                />
+              </div>
+              <div v-if="voiceForm.tts.provider === 'edge'" class="form-group">
+                <label for="tts-edge-voice">Edge-TTS 音色</label>
+                <AppSelect
+                  id="tts-edge-voice"
+                  v-model="voiceForm.tts.voice"
+                  :options="EDGE_VOICE_OPTIONS"
+                />
+              </div>
+              <div v-else-if="voiceForm.tts.provider === 'openai'" class="form-group">
+                <label for="tts-openai-voice">音色名称</label>
+                <input
+                  id="tts-openai-voice"
+                  v-model="voiceForm.tts.voice"
+                  type="text"
+                  class="form-control"
+                  placeholder="alloy / FunAudioLLM/CosyVoice2-0.5B:alex"
+                />
+              </div>
+              <div v-else-if="voiceForm.tts.provider === 'fish_audio'" class="form-group">
+                <label for="tts-fish-ref">参考音色 ID（reference_id）</label>
+                <input
+                  id="tts-fish-ref"
+                  v-model="voiceForm.tts.reference_id"
+                  type="text"
+                  class="form-control"
+                  placeholder="Fish Audio 模型 reference_id"
+                />
+              </div>
+              <div v-else class="form-group">
+                <label for="tts-sovits-speed">语速倍率（0.5 ~ 2.0）</label>
+                <input
+                  id="tts-sovits-speed"
+                  v-model.number="voiceForm.tts.speed"
+                  type="number"
+                  step="0.1"
+                  min="0.5"
+                  max="2.0"
+                  class="form-control"
+                />
+              </div>
+            </div>
+
+            <template v-if="voiceForm.tts.provider === 'edge'">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tts-edge-rate">语速调节</label>
+                  <input
+                    id="tts-edge-rate"
+                    v-model="voiceForm.tts.rate"
+                    type="text"
+                    class="form-control"
+                    placeholder="+0%（如 +10% / -10%）"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="tts-edge-pitch">音调调节</label>
+                  <input
+                    id="tts-edge-pitch"
+                    v-model="voiceForm.tts.pitch"
+                    type="text"
+                    class="form-control"
+                    placeholder="+0Hz（如 +5Hz / -5Hz）"
+                  />
+                </div>
+              </div>
+            </template>
+
+            <template v-else-if="voiceForm.tts.provider === 'openai'">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tts-openai-url">TTS API 地址（留空回退主 LLM 地址）</label>
+                  <input
+                    id="tts-openai-url"
+                    v-model="voiceForm.tts.api_url"
+                    type="text"
+                    class="form-control"
+                    placeholder="https://api.openai.com/v1"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="tts-openai-model">TTS 模型</label>
+                  <input
+                    id="tts-openai-model"
+                    v-model="voiceForm.tts.model"
+                    type="text"
+                    class="form-control"
+                    placeholder="tts-1 / FunAudioLLM/CosyVoice2-0.5B"
+                  />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tts-openai-key">TTS API Key（留空回退主 LLM Key）</label>
+                  <input
+                    id="tts-openai-key"
+                    v-model="voiceForm.tts.api_key"
+                    type="password"
+                    class="form-control"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="tts-openai-speed">语速倍率（0.25 ~ 4.0）</label>
+                  <input
+                    id="tts-openai-speed"
+                    v-model.number="voiceForm.tts.speed"
+                    type="number"
+                    step="0.1"
+                    min="0.25"
+                    max="4.0"
+                    class="form-control"
+                  />
+                </div>
+              </div>
+            </template>
+
+            <template v-else-if="voiceForm.tts.provider === 'gpt_sovits'">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tts-sovits-url">GPT-SoVITS 接口地址</label>
+                  <input
+                    id="tts-sovits-url"
+                    v-model="voiceForm.tts.api_url"
+                    type="text"
+                    class="form-control"
+                    placeholder="http://127.0.0.1:9880"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="tts-sovits-ref">参考音频路径（ref_audio_path）</label>
+                  <input
+                    id="tts-sovits-ref"
+                    v-model="voiceForm.tts.ref_audio_path"
+                    type="text"
+                    class="form-control"
+                    placeholder="服务端可访问的参考音频路径"
+                  />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="tts-sovits-prompt">参考音频文本（prompt_text）</label>
+                <input
+                  id="tts-sovits-prompt"
+                  v-model="voiceForm.tts.prompt_text"
+                  type="text"
+                  class="form-control"
+                  placeholder="参考音频对应的文字内容"
+                />
+              </div>
+            </template>
+
+            <template v-else>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="tts-fish-url">Fish Audio 接口地址（留空用官方地址）</label>
+                  <input
+                    id="tts-fish-url"
+                    v-model="voiceForm.tts.api_url"
+                    type="text"
+                    class="form-control"
+                    placeholder="https://api.fish.audio"
+                  />
+                </div>
+                <div class="form-group">
+                  <label for="tts-fish-key">Fish Audio API Key</label>
+                  <input
+                    id="tts-fish-key"
+                    v-model="voiceForm.tts.api_key"
+                    type="password"
+                    class="form-control"
+                    autocomplete="off"
+                  />
+                </div>
+              </div>
+            </template>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <div class="card fade-in">
+      <div class="card-header">
         <div class="card-title">MCP 服务器</div>
         <div class="action-bar">
           <div class="cap-switch">
@@ -677,5 +1153,18 @@ async function saveConfig() {
 .persona-block textarea:focus {
   outline: none;
   border-color: var(--blue);
+}
+.voice-subsection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+.voice-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--text-primary);
 }
 </style>

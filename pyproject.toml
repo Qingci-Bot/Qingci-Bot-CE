@@ -1,6 +1,6 @@
 [project]
 name = "qingci-bot-ce"
-version = "1.23.2"
+version = "1.24.0-beta1"
 description = "多平台机器人框架（OneBot 11 / OneBot 12 / Telegram / QQ 官方机器人），支持 LLM 对话、Web UI 和 Desktop UI"
 requires-python = ">=3.11"
 # SPDX 表达式保持纯 GPLv3；依 GPLv3 第 7 条添加的附加条款见 NOTICE
@@ -64,6 +64,13 @@ vector = [
 # 渲染能力自动降级不可用（调用方回退），不影响框架启动。
 render = [
     "playwright>=1.62.0",
+]
+# 语音收发增强依赖：Edge-TTS（免费免 Key 语音合成）+ pilk（QQ SILK 编解码）+ PyAV（内置 FFmpeg 转码）。
+# 仅使用云端 OpenAI/GPT-SoVITS/Fish Audio 接口时可不安装；QQ 官方发送语音需安装此组以支持 SILK 转码。
+voice = [
+    "edge-tts>=7.0,<8",
+    "pilk>=0.2.4,<1",
+    "av>=13.0,<17",
 ]
 test = [
     "pytest>=8.0",
