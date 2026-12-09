@@ -24,6 +24,7 @@ from typing import cast
 
 from qingci_plugin_sdk import resolve_images
 
+from ....audio import VoiceService, has_voice_segment
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command, on_message
 from ...permission import Permission
@@ -95,7 +96,14 @@ def chat_trigger() -> Rule:
     """
 
     async def _check(bot, event, ctx) -> bool:
-        if not ctx.plain_text:
+        voice_cfg = getattr(bot.config, "voice", None)
+        can_stt = bool(
+            voice_cfg is not None
+            and voice_cfg.enabled
+            and voice_cfg.stt.enabled
+            and has_voice_segment(ctx)
+        )
+        if not ctx.plain_text and not can_stt:
             return False
 
         cfg = bot.config.bot
@@ -121,7 +129,7 @@ def chat_trigger() -> Rule:
         # trigger_keywords 就是 ['/bot', '/ai']，若一律拦截，keyword 模式在
         # 默认配置下永远无法触发（审阅发现的逻辑冲突）。豁免仅限「确实是
         # 某个已配置触发词开头的消息」，/status 等其他命令样式仍被拦截。
-        if ctx.plain_text.startswith(_COMMAND_PREFIX):
+        if ctx.plain_text and ctx.plain_text.startswith(_COMMAND_PREFIX):
             keyword_exempt = mode == "keyword" and any(
                 ctx.plain_text.startswith(kw) for kw in (cfg.trigger_keywords or []) if kw
             )
@@ -133,7 +141,7 @@ def chat_trigger() -> Rule:
             return True
 
         if mode == "at":
-            # @bot 或私聊均触发
+            # @bot 或私聊均触发（含纯语音消息）
             if ctx.is_at_bot or ctx.message_type == "private":
                 ctx.args = ctx.plain_text
                 return True
@@ -343,13 +351,36 @@ class ChatPlugin(PluginBase):
                 system_prompt += "\n\n以下是知识库中的参考资料，仅在相关时参考作答：\n" + reference
         return system_prompt
 
-    async def _handle_chat(self, ctx: MatcherContext) -> str | None:
-        """处理聊天消息：调用 LLM + 保存记录 + 实时广播"""
+    async def _handle_chat(self, ctx: MatcherContext) -> str | list[dict] | None:
+        """处理聊天消息：语音转写（如有）+ 调用 LLM + 保存记录 + 实时广播 + 可选语音回复"""
         # 运行时由 on_bot_connect 注入，assert 仅为类型收缩
         assert self.config is not None
         assert self.bot is not None
         assert self.llm is not None
-        message = ctx.args
+        message = (ctx.args or "").strip()
+
+        # 语音收消息：如消息含 voice/record 段且已开启 STT，先转文字再送入对话链路
+        incoming_is_voice = has_voice_segment(ctx)
+        voice_service = VoiceService()
+        voice_cfg = getattr(self.config, "voice", None)
+        if (
+            incoming_is_voice
+            and voice_cfg is not None
+            and voice_cfg.enabled
+            and voice_cfg.stt.enabled
+        ):
+            try:
+                transcript = await voice_service.transcribe_context(self.bot, ctx)
+            except Exception as e:
+                logger.warning("入站语音识别失败: user_id=%s err=%s", ctx.user_id, e)
+                if not message:
+                    return f"语音识别失败：{e}"
+                transcript = ""
+            if transcript:
+                message = f"{message}\n[语音内容] {transcript}" if message else transcript
+            elif not message:
+                return "未能识别到有效的语音内容，请再说一次或改发文字。"
+
         if not message:
             return None
 
@@ -452,5 +483,20 @@ class ChatPlugin(PluginBase):
             )
         except Exception:
             logger.exception("广播消息失败")
+
+        # 可选语音回复：按 voice.reply_mode（off / reply_voice / always）决定是否转语音段；
+        # 文本版已入库并广播，确保消息日志可读；合成或转码失败时自动回退纯文本
+        if voice_cfg is not None and voice_cfg.enabled and voice_cfg.tts.enabled:
+            try:
+                voice_segments = await voice_service.synthesize_reply_segments(
+                    self.bot,
+                    reply,
+                    ctx.platform or "",
+                    incoming_is_voice=incoming_is_voice,
+                )
+                if voice_segments:
+                    return voice_segments
+            except Exception:
+                logger.exception("语音回复生成异常，回退纯文本回复")
 
         return cast(str, reply)

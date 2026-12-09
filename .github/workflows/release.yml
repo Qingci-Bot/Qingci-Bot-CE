@@ -85,9 +85,9 @@ jobs:
             *) echo "::error::版本号必须以 v 开头（如 v1.17.0），收到: $ver"; exit 1 ;;
           esac
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
-          # rc 版本走预发布：不抢 Latest、不与正式版混在同一个下载入口
+          # rc / beta / alpha 版本走预发布：不抢 Latest、不与正式版混在同一个下载入口
           case "$ver" in
-            *-rc*|*.rc*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *-rc*|*.rc*|*-beta*|*.beta*|*-alpha*|*.alpha*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
           esac
           echo "Resolved version: $ver"
@@ -125,9 +125,9 @@ jobs:
             # 会导致 rc 被判成正式版并抢走 Latest（v1.22.3-rc1 首次就踩了这个坑）。
             pre_args=()
             case "$ver" in
-              *-rc*|*.rc*)
+              *-rc*|*.rc*|*-beta*|*.beta*|*-alpha*|*.alpha*)
                 pre_args=(--prerelease --latest=false)
-                echo "Pre-release (rc) 版本：$ver（不替换 Latest）"
+                echo "Pre-release 版本：$ver（不替换 Latest）"
                 ;;
             esac
             if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -141,7 +141,7 @@ jobs:
             echo "Release $ver already exists, will upload assets"
             gh release view "$ver" --json isDraft -q .isDraft | grep -q false || gh release edit "$ver" --draft=false
             case "$ver" in
-              *-rc*|*.rc*) gh release edit "$ver" --prerelease --latest=false ;;
+              *-rc*|*.rc*|*-beta*|*.beta*|*-alpha*|*.alpha*) gh release edit "$ver" --prerelease --latest=false ;;
             esac
           fi
 

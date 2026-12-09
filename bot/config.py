@@ -369,6 +369,88 @@ class ImageConfig(BaseModel):
     api_key: str = ""
 
 
+class STTConfig(BaseModel):
+    """语音转文字（STT / ASR）配置
+
+    支持多种后端：
+    - openai: OpenAI 兼容 /v1/audio/transcriptions（兼容 OpenAI Whisper、Groq Whisper、
+      硅基流动 FunAudioLLM/SenseVoiceSmall 等；api_key 为空时回退 llm.api_key）
+    - sherpa_onnx: 本地离线 ONNX 模型（需安装可选依赖 sherpa-onnx 并配置 model_dir）
+    - custom: 自定义 HTTP 接口（multipart POST 音频文件，从响应 JSON 的 text_field 取文本）
+    """
+
+    model_config = {"extra": "ignore"}
+
+    enabled: bool = True
+    provider: Literal["openai", "sherpa_onnx", "custom"] = "openai"
+    api_url: str = ""  # 留空回退 llm.api_url（openai 模式）或 https://api.openai.com/v1
+    api_key: str = ""  # 留空回退 llm.api_key
+    model: str = "whisper-1"
+    language: str = "zh"  # 语言提示（ISO-639-1，留空自动检测）
+    timeout: float = 30.0
+    max_bytes: int = 10 * 1024 * 1024  # 单条语音下载上限（默认 10 MB）
+    # sherpa_onnx 本地离线模型目录（含 model.onnx / tokens.txt）
+    model_dir: str = ""
+    # custom HTTP 接口响应 JSON 中文本字段名（默认 text）
+    text_field: str = "text"
+
+
+class TTSConfig(BaseModel):
+    """文字转语音（TTS）配置
+
+    支持多种后端：
+    - edge: 微软 Edge-TTS（免费免 Key，开箱即用，需安装 edge-tts）
+    - openai: OpenAI 兼容 /v1/audio/speech（兼容 OpenAI、硅基流动 CosyVoice、OneAPI 等）
+    - gpt_sovits: 自部署 GPT-SoVITS v2/v3 HTTP API
+    - fish_audio: Fish Audio /v1/tts 接口（支持参考音色 reference_id）
+    """
+
+    model_config = {"extra": "ignore"}
+
+    enabled: bool = True
+    provider: Literal["edge", "openai", "gpt_sovits", "fish_audio"] = "edge"
+    voice: str = "zh-CN-XiaoxiaoNeural"  # 音色名（edge / openai 通用）
+    model: str = "tts-1"  # openai 兼容模式模型名
+    api_url: str = ""  # 自定义接口地址（openai / gpt_sovits / fish_audio）
+    api_key: str = ""  # 留空时 openai 模式回退 llm.api_key
+    speed: float = 1.0  # 语速倍率（0.25~4.0，openai / gpt_sovits）
+    rate: str = "+0%"  # Edge-TTS 语速调节（如 "+10%" / "-10%"）
+    pitch: str = "+0Hz"  # Edge-TTS 音调调节（如 "+5Hz" / "-5Hz"）
+    timeout: float = 30.0
+    # GPT-SoVITS 专用参数
+    ref_audio_path: str = ""
+    prompt_text: str = ""
+    prompt_lang: str = "zh"
+    text_lang: str = "zh"
+    # Fish Audio 专用参数
+    reference_id: str = ""
+
+
+class VoiceConfig(BaseModel):
+    """语音收发总配置（默认关闭）
+
+    开启后：
+    - 收语音：自动下载各平台语音（QQ wav_url / Telegram getFile / OneBot url）并经 STT 转写
+    - 发语音：按 reply_mode 策略或 /tts 命令、LLM 工具合成语音，并按目标平台自动转码
+      （QQ → SILK、Telegram → OGG/Opus、OneBot → MP3/SILK）
+    """
+
+    model_config = {"extra": "ignore"}
+
+    enabled: bool = False
+    # 自动语音回复策略：
+    # - off: 仅手动 /tts 命令或显式调用
+    # - reply_voice: 用户发语音时回语音，发文字时回文字（推荐）
+    # - always: 所有聊天回复均尝试转为语音
+    reply_mode: Literal["off", "reply_voice", "always"] = "reply_voice"
+    max_tts_chars: int = 300  # 超过该字数自动回退纯文本回复
+    strip_markdown: bool = True  # 合成前清理 Markdown/代码块/URL
+    send_text_fallback: bool = True  # 语音合成或转码失败时自动回退纯文本
+    transcode_onebot_silk: bool = False  # OneBot 是否强制转 SILK（多数协议端直接支持 MP3）
+    stt: STTConfig = STTConfig()
+    tts: TTSConfig = TTSConfig()
+
+
 class RenderConfig(BaseModel):
     """HTML → 图片渲染服务配置（可选能力）
 
@@ -571,6 +653,7 @@ class AppConfig(BaseModel):
     hot_reload: HotReloadConfig = HotReloadConfig()
     alert: AlertConfig = AlertConfig()
     image: ImageConfig = ImageConfig()
+    voice: VoiceConfig = VoiceConfig()
     render: RenderConfig = RenderConfig()
     rag: RAGConfig = RAGConfig()
     session_summary: SessionSummaryConfig = SessionSummaryConfig()
@@ -635,6 +718,10 @@ class ConfigManager:
     @property
     def image(self) -> ImageConfig:
         return self._config.image
+
+    @property
+    def voice(self) -> VoiceConfig:
+        return self._config.voice
 
     @property
     def render(self) -> RenderConfig:

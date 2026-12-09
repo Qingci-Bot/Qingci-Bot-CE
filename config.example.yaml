@@ -111,6 +111,40 @@ image:
   model: dall-e-3
   api_url: ''
   api_key: ''
+voice:                        # 语音收发（STT 语音转文字 + TTS 文字转语音 + 跨平台转码）
+  enabled: false              # 总开关（默认关闭；QQ 官方发语音需安装 qingci-bot-ce[voice]）
+  reply_mode: reply_voice     # off / reply_voice（收到语音时回语音）/ always
+  max_tts_chars: 300          # 超过该字数自动回退纯文本回复
+  strip_markdown: true        # 朗读前自动清理 Markdown / 代码块 / URL
+  send_text_fallback: true    # 语音合成或转码失败时自动回退纯文本
+  transcode_onebot_silk: false  # OneBot 是否强制转 SILK（多数协议端直接支持 MP3）
+  stt:                        # 语音转文字（收语音）
+    enabled: true
+    provider: openai          # openai（Whisper/Groq/硅基流动 SenseVoice）/ sherpa_onnx / custom
+    api_url: ''               # 留空回退 llm.api_url 或 https://api.openai.com/v1
+    api_key: ''               # 留空回退 llm.api_key
+    model: whisper-1          # 如 whisper-1 / FunAudioLLM/SenseVoiceSmall
+    language: zh              # 语言提示（留空自动检测）
+    timeout: 30.0
+    max_bytes: 10485760       # 单条语音下载上限（字节，默认 10 MB）
+    model_dir: ''             # sherpa_onnx 本地 ONNX 模型目录
+    text_field: text          # custom HTTP 响应 JSON 中的文本字段路径
+  tts:                        # 文字转语音（发语音）
+    enabled: true
+    provider: edge            # edge（免费免 Key）/ openai / gpt_sovits / fish_audio
+    voice: zh-CN-XiaoxiaoNeural  # 音色名（/tts 音色 查看常用 Edge 中文音色）
+    model: tts-1              # openai 兼容模式模型名（如 tts-1 / FunAudioLLM/CosyVoice2-0.5B）
+    api_url: ''               # 自定义接口地址（openai / gpt_sovits / fish_audio）
+    api_key: ''               # 留空时 openai 模式回退 llm.api_key
+    speed: 1.0                # 语速倍率（openai / gpt_sovits）
+    rate: '+0%'               # Edge-TTS 语速调节（如 +10% / -10%）
+    pitch: '+0Hz'             # Edge-TTS 音调调节（如 +5Hz / -5Hz）
+    timeout: 30.0
+    ref_audio_path: ''        # GPT-SoVITS 参考音频路径
+    prompt_text: ''           # GPT-SoVITS 参考音频对应文本
+    prompt_lang: zh
+    text_lang: zh
+    reference_id: ''          # Fish Audio 参考音色 ID
 render:                       # HTML → 图片渲染服务（可选能力，签到卡等插件复用）
   enabled: true              # 渲染服务开关；关闭后渲染直接不可用（调用方回退）
   timeout: 30.0              # 单次渲染超时（秒）

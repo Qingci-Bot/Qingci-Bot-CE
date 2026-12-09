@@ -5,6 +5,23 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.24.0-beta1] - 2026-12-09（预发布：多引擎语音收发 STT/TTS 与跨平台自动转码）
+
+首个 `1.24.0` Beta 预发布版，新增完整的语音收发能力（默认关闭，向后兼容），涵盖多引擎 STT/TTS、跨平台自动转码、聊天闭环、`/tts` 命令与 Web UI 配置面板。
+
+### Added
+
+- **核心音频服务与跨平台自动转码（`bot/audio/`）**：
+  - 统一音频格式探测与转码：QQ 官方发送自动转 **SILK v3**、Telegram 自动转 **OGG/Opus**、OneBot 支持直传 MP3 或可选转 SILK；优先使用 PyAV + `pilk`（新增可选依赖组 `qingci-bot-ce[voice]`），无 PyAV 时回退系统 `ffmpeg`
+  - **多引擎 STT（语音转文字，收语音）**：支持 OpenAI 兼容接口（OpenAI Whisper / Groq Whisper / 硅基流动 SenseVoiceSmall，可回退复用主 LLM 密钥与地址）、本地离线 `sherpa-onnx` 与自定义 HTTP 接口；自动按平台下载语音（QQ 官方优先 `wav_url` 免解码、Telegram `get_file`、OneBot `get_record`/`get_file`）
+  - **多引擎 TTS（文字转语音，发语音）**：支持 **Edge-TTS**（免费免 Key，内置常用中文音色）、OpenAI 兼容 `/v1/audio/speech`（OpenAI / 硅基流动 CosyVoice）、自部署 **GPT-SoVITS** 与 **Fish Audio**；支持朗读前自动清理 Markdown/代码块/URL
+- **聊天语音收发闭环与内置 `voice` 插件**：
+  - 纯语音消息自动触发聊天并经 STT 转写后送入 LLM，支持三种语音回复策略（`off` / `reply_voice` 收到语音回语音 / `always`），超长回复或合成/转码失败自动回退纯文本
+  - 新增内置 `voice` 插件，提供 `/tts <文本>`（别名 `/语音`）与 `/tts 音色` 命令
+- **Web UI 语音配置与预发布流水线支持**：
+  - 「LLM 配置」页新增「语音收发（STT / TTS）」配置卡片，支持按所选引擎动态切换对应参数，密钥自动脱敏保存
+  - Release 流水线与 Linux 打包/校验脚本扩展支持 `beta` / `alpha` 预发布标签，自动标注 GitHub Release 为 **Pre-release** 且不替换 Latest
+
 ## \[1.23.2] - 2026-12-07（正式版：Web UI「青瓷·墨夜」升级、无障碍加固、SDK 1.16 与 QQ/记忆修复）
 
 1.23.2 正式版汇聚了 `rc1`–`rc5` 全部改进与修复，自 `1.23.1` 升级无需改配置。
