@@ -5,6 +5,34 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.24.0-beta2] - 2026-12-13（预发布：记忆插件与系统全链路联动优化）
+
+第二个 `1.24.0` Beta 预发布版，全面打通内置 `memory` 记忆插件与框架、LLM 工具调用、事件总线、插件配置、可观测指标、记忆星图及 ChatLab 对话调试台的双向联动，自 `1.24.0-beta1` 升级无需修改配置文件。
+
+### Added
+
+- **记忆插件可视化配置与全生命周期热同步（[memory](bot/plugin/builtin/memory/__init__.py)）**：
+  - 新增 `MemoryPlugin.Config` Pydantic Schema，支持在 WebUI「插件管理 → 记忆 → 配置」抽屉直接调整开关、注入字符上限、召回条数、衰减/晋升/归并参数并即时热生效（兼容旧版 `plugins.memory.emotion.enabled` 嵌套配置）
+  - 实现 `on_disable` / `on_enable` / `on_config_update`：禁用或配置关闭时自动交还 `LLMManager` 记忆提供方、注销工具并停止定时演化，启用后恢复全部绑定；全局配置更新（`PUT /api/config`）同步通知插件刷新
+  - 接入 `BotScheduler` 周期后台演化任务（即使长时段无对话也按半衰期衰减与全员归并）
+- **用户隔离的 Function Calling 记忆工具与协程上下文（[tools.py](bot/llm/tools.py) / [manager.py](bot/llm/manager.py)）**：
+  - 新增 `ChatCallContext`（`ContextVar`）在 `chat()` / `chat_stream()` 调用期间向工具暴露当前会话用户身份
+  - 注册 `memory_search`、`memory_save`、`memory_forget` 三个工具（不向模型暴露 `user_id` 参数，严格按当前用户隔离，防提示词注入越权）
+- **跨插件服务导出、事件广播与能力提示词联动**：
+  - 通过 `self.export()` 对外暴露 `recall`、`remember`、`forget`、`list_memories`、`get_emotion`、`stats` 服务接口
+  - 通过 `EventBus` 在记忆写入、删除、清空、层级调整、演化与情绪变动时发布 `memory.*` 事件
+  - [capabilities.py](bot/plugin/builtin/chat/capabilities.py) 在对话提示词能力边界段自动反映长期记忆是否启用
+- **可观测性与 Web 管理交互升级**：
+  - Prometheus 指标端点 `/api/metrics`（[metrics.py](bot/metrics.py)）零 DB 查询导出 `qingci_bot_memory_*` 活跃度与召回/注入/情绪/提炼/摘要/工具调用计数器；`bot.get_status()` 与 `/status` 管理命令同步展示记忆服务状态与统计
+  - 扩展记忆 Web API（`list` / `emotion` / `add` / `tier` / `delete` / `clear` / `evolve`），将「记忆星图」（[index.html](bot/plugin/builtin/memory/web/index.html)）升级为可点击查看详情与用户情绪、升降级、删除、新增及立即演化的交互式管理台
+  - WebUI「对话调试台」（[ChatLab.vue](web/src/views/ChatLab.vue)）集成实时记忆与情绪面板，每轮流式回复后自动刷新并支持单条删除或一键清空调试记忆
+
+### Fixed
+
+- **修复内置插件防卸载白名单漂移**：[api/routes/plugin.py](api/routes/plugin.py) 统一复用 `bot.plugin._loading._BUILTIN_PLUGINS`，防止 `memory` / `voice` 被 `DELETE /api/plugin/{name}` 误删
+- **修复热重载竞态与工具注销误伤**：`MemoryPlugin` 使用实例级调度任务归属标识与 `ToolRegistry.unregister(..., handler=...)` 校验，确保热重载时旧实例 `on_unload()` 不会顶掉新实例的绑定
+- **修复流式对话摘要路径用户消息重复落库**：`LLMManager.chat_stream()` 触发摘要重写历史时跳过独立的用户消息落库，与 `chat()` 行为保持一致
+
 ## \[1.24.0-beta1] - 2026-12-09（预发布：多引擎语音收发 STT/TTS 与跨平台自动转码）
 
 首个 `1.24.0` Beta 预发布版，新增完整的语音收发能力（默认关闭，向后兼容），涵盖多引擎 STT/TTS、跨平台自动转码、聊天闭环、`/tts` 命令与 Web UI 配置面板。

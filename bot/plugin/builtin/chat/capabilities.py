@@ -165,5 +165,14 @@ def build_capability_prompt(bot: Any, *, llm: Any = None) -> str:
     else:
         lines.append("- 图片输入：未启用，用户发图片时你收不到内容")
 
+    memory_provider = getattr(llm, "memory", None) if llm is not None else None
+    if memory_provider is not None:
+        if getattr(memory_provider, "name", "fallback") != "fallback":
+            lines.append(
+                "- 长期记忆：已启用（跨会话记住对方事实与偏好；对方可说「记住…」或使用 /memory 管理）"
+            )
+        else:
+            lines.append("- 长期记忆：未启用（仅保留当前会话窗口上下文，不跨会话保存）")
+
     lines.append(f"- 明确做不到：{_CANNOT_DO}")
     return "\n".join(lines)

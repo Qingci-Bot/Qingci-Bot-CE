@@ -57,13 +57,31 @@ def _get_config_manager() -> ConfigManager:
         return _fallback_cfg
 
 
+async def _reload_plugin_configs(bot) -> None:
+    """将最新全局配置热同步到已加载且声明了 on_config_update 的插件"""
+    pm = getattr(bot, "plugin_manager", None)
+    if pm is None:
+        return
+    for plugin in list(getattr(pm, "plugins", {}).values()):
+        hook = getattr(plugin, "on_config_update", None)
+        if not callable(hook):
+            continue
+        try:
+            if bot.config.get_plugin_config(plugin.name) is not None:
+                await pm._load_plugin_config(plugin, bot)
+            else:
+                plugin.plugin_config = None
+                await hook()
+        except Exception:
+            logger.exception(f"刷新插件 {plugin.name} 配置失败")
+
+
 def _maybe_notify_bot(reload_llm: bool = True):
     """通知 Bot 配置变更（异步执行，不阻塞 HTTP 响应）
 
     引用约定：config.reload() 会新建 AppConfig 实例，经 ConfigManager
     属性访问的组件自动取新值；但缓存了子配置对象引用的组件（如
-    LLMManager）必须在此显式传递新引用。新增此类消费方时务必在
-    此补充传参。
+    LLMManager、记忆插件）必须在此显式通知刷新。
     """
     try:
         bot = _get_bot()
@@ -88,6 +106,7 @@ def _maybe_notify_bot(reload_llm: bool = True):
                     ),
                     name="llm-reload",
                 )
+            spawn_background_task(_reload_plugin_configs(bot), name="plugin-config-reload")
     except RuntimeError:
         pass  # Bot 未运行
     except Exception:

@@ -431,6 +431,49 @@ class MemoryStore:
             out["avg_importance"] = round(total_imp / total_n, 3)
         return out
 
+    def list_user_ids(self, *, scope: str = SCOPE_USER) -> list[ScopeId]:
+        """列出存在记忆的用户标识（已归一化），供全员定时归并使用"""
+        with self._lock:
+            rows = (
+                self._connect()
+                .execute("SELECT DISTINCT scope_id FROM memories WHERE scope=?", (scope,))
+                .fetchall()
+            )
+        return [normalize_scope_id(r["scope_id"]) for r in rows]
+
+    def stats_all(self) -> dict[str, int | float]:
+        """全局记忆统计（跨用户聚合，供 /status 与管理端使用）"""
+        with self._lock:
+            conn = self._connect()
+            rows = conn.execute(
+                "SELECT tier, COUNT(*) AS n, AVG(importance) AS imp FROM memories GROUP BY tier"
+            ).fetchall()
+            users_row = conn.execute(
+                "SELECT COUNT(DISTINCT scope_id) AS u FROM memories WHERE scope=?",
+                (SCOPE_USER,),
+            ).fetchone()
+            digest_row = conn.execute(
+                "SELECT COUNT(*) AS d FROM session_digest WHERE digest != ''"
+            ).fetchone()
+        out: dict[str, int | float] = {
+            "long": 0,
+            "permanent": 0,
+            "total": 0,
+            "users": int(users_row["u"]) if users_row else 0,
+            "avg_importance": 0.0,
+            "digests": int(digest_row["d"]) if digest_row else 0,
+        }
+        total_imp = 0.0
+        total_n = 0
+        for r in rows:
+            out[str(r["tier"])] = int(r["n"])
+            out["total"] = int(out["total"]) + int(r["n"])
+            total_imp += float(r["imp"] or 0.0) * int(r["n"])
+            total_n += int(r["n"])
+        if total_n:
+            out["avg_importance"] = round(total_imp / total_n, 3)
+        return out
+
     # ---------- 召回 ----------
 
     def recall(

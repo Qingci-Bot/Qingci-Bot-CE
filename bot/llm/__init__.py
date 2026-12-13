@@ -8,13 +8,22 @@ from .adapter import LLMAdapter
 from .events_tools import EventBuffer, register_event_tools
 from .litellm_adapter import LiteLLMAdapter
 from .manager import LLMManager
-from .tools import ToolRegistry, register_builtin_tools
+from .tools import (
+    ChatCallContext,
+    ToolRegistry,
+    current_chat_context,
+    get_current_chat_context,
+    register_builtin_tools,
+)
 
 __all__ = [
+    "ChatCallContext",
     "LLMAdapter",
     "LiteLLMAdapter",
     "LLMManager",
     "ToolRegistry",
+    "current_chat_context",
+    "get_current_chat_context",
     "register_builtin_tools",
     "EventBuffer",
     "register_event_tools",

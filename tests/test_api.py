@@ -244,6 +244,15 @@ class TestPluginEndpoint:
         resp = client.get("/api/plugin", headers=_auth_headers())
         assert resp.status_code == 503
 
+    def test_delete_builtin_memory_and_voice_rejected(self, client, monkeypatch):
+        """memory / voice 与其他内置插件一样禁止卸载（防止双份白名单漂移）"""
+        fake_bot = type("Bot", (), {"plugin_manager": object()})()
+        monkeypatch.setattr("api.routes.plugin._get_bot", lambda: fake_bot)
+        for name in ("memory", "voice"):
+            resp = client.delete(f"/api/plugin/{name}", headers=_auth_headers())
+            assert resp.status_code == 400
+            assert "不允许删除内置插件" in resp.json()["detail"]
+
 
 class TestRootRedirect:
     """根路径重定向测试"""

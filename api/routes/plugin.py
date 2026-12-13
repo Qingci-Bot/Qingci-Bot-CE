@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from api.audit import record_audit
 from api.auth import require_auth
 from bot.core.bot import get_bot as _get_bot
+from bot.plugin._loading import _BUILTIN_PLUGINS as _BUILTIN_PLUGIN_NAMES
 
 logger = logging.getLogger("qingci-bot.api.plugin")
 
@@ -29,8 +30,8 @@ router = APIRouter()
 # 防止加载 os / subprocess 等危险标准库模块
 _ALLOWED_MODULE_PREFIXES = ("plugins.", "bot.plugin.builtin.")
 
-# 内置插件白名单：不允许卸载（与 bot/plugin/builtin/ 下各插件的 name 属性一致）
-_BUILTIN_PLUGINS = {"chat", "admin", "help", "imagegen", "knowledge"}
+# 内置插件白名单：不允许卸载（统一复用 bot.plugin._loading._BUILTIN_PLUGINS，避免双份清单漂移）
+_BUILTIN_PLUGINS = frozenset(_BUILTIN_PLUGIN_NAMES)
 
 
 def _is_safe_module_path(module_path: str) -> bool:

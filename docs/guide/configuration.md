@@ -193,16 +193,19 @@ plugins:
 | 光晕 | 被命中的次数，越常被用上越亮 |
 | 连线 | 语义相近的记忆相连，线越亮越像 |
 
-交互：滚轮缩放、拖拽平移、悬停查看内容/显著度/命中次数/记录时间与来源；
-顶部可按层级筛选、按内容或用户 ID 搜索。页面数据来自只读接口
-`/api/plugin-web/memory/graph`，鉴权与主 API 一致（`X-API-Key`）。
+交互：滚轮缩放、拖拽平移、悬停查看详情；**点击任意星点**可打开侧边详情卡片，查看归属用户当前情绪并直接升为永久、降为长期或删除；工具栏支持「＋ 新增记忆」与「立即演化」，顶部可按层级筛选或按内容/用户 ID 搜索。页面接口位于 `/api/plugin-web/memory/*`（`graph` / `list` / `emotion` / `add` / `tier` / `delete` / `clear` / `evolve`），鉴权与主 API 一致（`X-API-Key`）。
 
-规模上限是 240 条（按显著度取前 N），超出时页面会提示「仅显示最显著的 N 条」。
-想把某条记忆永久保留，在聊天里用 `/memory pin <#编号>` 把它升为永久——星图上
-它会变成金色并带上常亮环。
+可在「插件管理」页面点击 `memory` 卡片的「⚙ 配置」直接通过可视化表单修改上述参数并热生效；修改全局配置或启用/禁用记忆插件时，会自动同步更新 `LLMManager` 记忆提供方、Function Calling 工具与定时演化任务。
 
 > 页面是插件自带的静态文件（`bot/plugin/builtin/memory/web/`），随安装包分发，
 > 不依赖网络；桌面版离线可用。
+
+### 记忆工具、对话调试台与跨插件协作
+
+- **Function Calling 记忆工具**：当 `llm.enable_tools: true` 且模型支持工具调用时，记忆插件自动向 `ToolRegistry` 注册 `memory_search`、`memory_save`、`memory_forget` 三个工具。工具通过协程上下文自动绑定当前对话用户 `user_id`，不向模型暴露 `user_id` 参数，防止跨用户越权读写。
+- **对话调试台联动**：WebUI「对话调试」（ChatLab）顶部提供调试会话记忆面板，每轮回复后自动刷新当前调试用户（`900000001`）的记忆条目与情绪状态，支持单条删除或一键清空调试记忆。
+- **跨插件服务导出（`exports`）**：其他插件可通过 `self.get_exports("memory")` 调用 `recall`、`remember`、`forget`、`list_memories`、`get_emotion`、`stats`。
+- **事件总线通知（`event_bus`）**：记忆写入、删除、清空、层级变更、后台演化及情绪变动分别发布 `memory.saved`、`memory.deleted`、`memory.cleared`、`memory.tier_changed`、`memory.evolved`、`memory.emotion_changed` 事件，供外部插件订阅联动。
 
 ### 与 `session_summary` 的关系
 

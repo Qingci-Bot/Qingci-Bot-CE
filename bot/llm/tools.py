@@ -13,14 +13,36 @@
 内置工具均为只读操作（查询时间、随机一言），不执行任何危险动作。
 """
 
+import contextvars
 import inspect
 import json
 import logging
 import random
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("qingci-bot.llm.tools")
+
+
+@dataclass(frozen=True, slots=True)
+class ChatCallContext:
+    """当前 LLM 对话调用的会话上下文（经 ContextVar 传给 Function Calling 工具）"""
+
+    session_key: str
+    user_id: int | str
+    group_id: int | str
+    message_type: str
+
+
+current_chat_context: contextvars.ContextVar[ChatCallContext | None] = contextvars.ContextVar(
+    "current_chat_context", default=None
+)
+
+
+def get_current_chat_context() -> ChatCallContext | None:
+    """读取当前协程中的聊天调用上下文（未在 chat/chat_stream 内则返回 None）"""
+    return current_chat_context.get()
 
 
 class ToolRegistry:
@@ -38,6 +60,8 @@ class ToolRegistry:
         description: str,
         parameters: dict,
         handler: Callable,
+        *,
+        replace: bool = False,
     ) -> None:
         """注册一个工具
 
@@ -46,13 +70,14 @@ class ToolRegistry:
             description: 工具描述（供模型判断何时调用）
             parameters: JSON Schema 格式的参数定义
             handler: 处理函数，可为同步或异步；参数名需与 Schema 对应
+            replace: 是否允许覆盖已存在的同名工具（热重载等场景）
 
         Raises:
-            ValueError: 工具名重复或为空
+            ValueError: 工具名重复（且未开启 replace）或为空
         """
         if not name:
             raise ValueError("工具名不能为空")
-        if name in self._tools:
+        if name in self._tools and not replace:
             raise ValueError(f"工具已存在: {name}")
         self._tools[name] = {
             "description": description,
@@ -85,8 +110,16 @@ class ToolRegistry:
 
         return decorator
 
-    def unregister(self, name: str) -> bool:
-        """注销工具，返回是否成功"""
+    def unregister(self, name: str, *, handler: Callable | None = None) -> bool:
+        """注销工具，返回是否成功
+
+        传入 handler 时仅当当前注册项的处理函数与之匹配才注销，
+        避免插件热重载时旧实例卸载误删新实例刚注册的同名工具。
+        """
+        if handler is not None:
+            spec = self._tools.get(name)
+            if spec is None or spec.get("handler") != handler:
+                return False
         return self._tools.pop(name, None) is not None
 
     def unregister_by_prefix(self, prefix: str) -> int:
