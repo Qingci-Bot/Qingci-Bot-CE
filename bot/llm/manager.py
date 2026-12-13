@@ -27,6 +27,7 @@ from ..db.database import Database
 from .adapter import LLMAdapter
 from .litellm_adapter import LiteLLMAdapter
 from .memory import FallbackMemoryProvider, MemoryProvider, SummaryPolicy
+from .tools import ChatCallContext, current_chat_context
 
 if TYPE_CHECKING:
     from .mcp import MCPBridge
@@ -741,6 +742,14 @@ class LLMManager:
                 message,
                 system_prompt if system_prompt is not None else self._config.system_prompt,
             )
+            ctx_token = current_chat_context.set(
+                ChatCallContext(
+                    session_key=key,
+                    user_id=user_id,
+                    group_id=group_id if message_type == "group" else 0,
+                    message_type=message_type,
+                )
+            )
             try:
                 if use_tools:
                     reply, usage = await self.chat_with_tools(
@@ -806,6 +815,7 @@ class LLMManager:
                             )
                 return None
             finally:
+                current_chat_context.reset(ctx_token)
                 # 兜底：父任务被取消等异常路径下，确保用户消息落库任务被回收
                 if save_user_task is not None and not save_user_task.done():
                     await asyncio.gather(save_user_task, return_exceptions=True)
@@ -867,11 +877,12 @@ class LLMManager:
 
             self._sessions.setdefault(key, []).append({"role": "user", "content": message})
 
-            await self._trim_history(key)
+            summarized = await self._trim_history(key)
 
             # 并行持久化用户消息：与下方 LLM 流式调用同时进行
+            # 摘要压缩已把本条用户消息随 recent_msgs 重写落库，此处跳过避免重复写入
             save_user_task = None
-            if self._db is not None:
+            if self._db is not None and not summarized:
                 save_user_task = asyncio.create_task(self._db.save_session(key, "user", message))
 
             async def _wait_user_saved() -> bool:
@@ -899,6 +910,14 @@ class LLMManager:
                 message,
                 system_prompt if system_prompt is not None else self._config.system_prompt,
             )
+            ctx_token = current_chat_context.set(
+                ChatCallContext(
+                    session_key=key,
+                    user_id=user_id,
+                    group_id=group_id if message_type == "group" else 0,
+                    message_type=message_type,
+                )
+            )
             try:
                 async for chunk in self.adapter.chat_stream(
                     messages=self._sessions[key],
@@ -923,6 +942,8 @@ class LLMManager:
             except Exception as e:
                 logger.error(f"LLM 流式调用失败: {e}, key={key}, model={self._config.model}")
                 # 不 yield 错误信息，避免污染内容流
+            finally:
+                current_chat_context.reset(ctx_token)
 
             # 清理逻辑：依据 success 标志决定保存回复还是回滚用户消息
             try:

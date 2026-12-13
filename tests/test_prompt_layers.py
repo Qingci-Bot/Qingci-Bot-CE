@@ -155,6 +155,27 @@ def test_capability_reflects_multimodal_and_tools():
     assert "get_time" in rich and "web_search" in rich
 
 
+def test_capability_reflects_memory_provider_state():
+    """能力段必须反映长期记忆真实启用状态（真实提供方 vs 兜底模式）"""
+    with_mem = build_capability_prompt(
+        _fake_bot(),
+        llm=SimpleNamespace(
+            tool_registry=None,
+            memory=SimpleNamespace(name="memory"),
+        ),
+    )
+    assert "长期记忆：已启用" in with_mem
+
+    with_fallback = build_capability_prompt(
+        _fake_bot(),
+        llm=SimpleNamespace(
+            tool_registry=None,
+            memory=SimpleNamespace(name="fallback"),
+        ),
+    )
+    assert "长期记忆：未启用" in with_fallback
+
+
 def test_capability_explains_trigger_mode():
     """「群里要 @ 才回复」这类规则模型必须知道，否则会把沉默当成故障"""
     text = build_capability_prompt(

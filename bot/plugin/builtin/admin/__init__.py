@@ -141,8 +141,33 @@ class AdminPlugin(PluginBase):
         msg_count = (await self.db.get_message_count()) if self.db else 0
         lines = ["Bot 状态:", *self._platform_lines()]
         lines.append(f"  LLM 服务: {'可用' if llm_ok else '不可用'}")
+        mem_line = await self._memory_status_line()
+        if mem_line:
+            lines.append(mem_line)
         lines.append(f"  消息记录: {msg_count} 条")
         return "\n".join(lines)
+
+    async def _memory_status_line(self) -> str:
+        """汇总记忆服务状态（非兜底时展示全局统计）"""
+        if self.llm is None:
+            return ""
+        provider = getattr(self.llm, "memory", None)
+        if provider is None:
+            return ""
+        name = getattr(provider, "name", type(provider).__name__)
+        if name == "fallback":
+            return "  记忆服务: 兜底模式（仅上下文裁剪）"
+        service_stats = getattr(provider, "service_stats", None)
+        if callable(service_stats):
+            try:
+                st = await service_stats()
+                return (
+                    f"  记忆服务: 已启用（长期 {st.get('long', 0)} / "
+                    f"永久 {st.get('permanent', 0)}，覆盖 {st.get('users', 0)} 人）"
+                )
+            except Exception:
+                logger.debug("查询记忆服务统计失败", exc_info=True)
+        return "  记忆服务: 已启用"
 
     async def _cmd_whoami(self, ctx: MatcherContext) -> str:
         """显示当前用户的身份识别码与权限等级

@@ -905,12 +905,29 @@ class QingciBot:
         connected = self.connection.is_connected or any(
             p.is_connected for p in self.platforms.values()
         )
+        memory_provider = getattr(self.llm, "memory", None) if self.llm is not None else None
+        memory_name = (
+            str(getattr(memory_provider, "name", type(memory_provider).__name__))
+            if memory_provider is not None
+            else "none"
+        )
+        memory_active = bool(memory_provider is not None and memory_name != "fallback")
+        runtime_fn = getattr(memory_provider, "runtime_metrics", None)
+        if memory_active and callable(runtime_fn):
+            try:
+                memory_active = bool(runtime_fn().get("active", True))
+            except Exception:
+                pass
         return {
             "running": self._running,
             "connected": connected,
             "version": __version__,
             "last_heartbeat": self.connection.last_heartbeat,
             "render": self.html_renderer.status_info(),
+            "memory": {
+                "provider": memory_name,
+                "active": memory_active,
+            },
             "platforms": [
                 {
                     "name": p.name,

@@ -13,9 +13,9 @@
   · 亮度表示新鲜度：越久没被碰过的星越暗
   · 同一个人的记忆聚成一团（星座），因为「记得谁」是这套记忆最核心的语义
   · 语义相近的记忆之间连线，线越亮越像
+  · 点击任意星点可查看详情、升降级（永久/长期）或删除；支持新增记忆与立即演化
 
   纯 Canvas + 原生 JS，无任何外部依赖：桌面版离线运行，不能指望 CDN。
-  布局用力导向（斥力 + 连线弹簧 + 星座引力），几十行足够，也便于调。
 -->
 <style>
   :root {
@@ -27,6 +27,8 @@
     --text-mute: #64748b;
     --gold: #fbbf24;
     --cyan: #38bdf8;
+    --red: #f87171;
+    --green: #34d399;
     --blue-bg: rgba(56, 189, 248, 0.12);
   }
   * { box-sizing: border-box; }
@@ -82,19 +84,18 @@
   .seg button + button { border-left: 1px solid var(--border); }
   .seg button.on { background: var(--blue-bg); color: var(--cyan); }
   .seg button:hover { color: var(--text); }
-  input[type='search'] {
-    background: rgba(15, 23, 42, 0.7);
+  input[type='search'], input[type='text'], select, textarea {
+    background: rgba(15, 23, 42, 0.75);
     border: 1px solid var(--border);
     border-radius: 7px;
     color: var(--text);
     font-size: 12px;
     padding: 6px 10px;
-    width: 210px;
-    max-width: 42vw;
     font-family: inherit;
     outline: none;
   }
-  input[type='search']:focus { border-color: var(--cyan); }
+  input[type='search'] { width: 210px; max-width: 42vw; }
+  input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
   .btn {
     background: rgba(148, 163, 184, 0.1);
     border: 1px solid var(--border);
@@ -102,7 +103,26 @@
     font-size: 12px; padding: 6px 11px; border-radius: 7px;
     cursor: pointer; font-family: inherit;
   }
-  .btn:hover { color: var(--text); border-color: rgba(148, 163, 184, 0.4); }
+  .btn:hover:not(:disabled) { color: var(--text); border-color: rgba(148, 163, 184, 0.4); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: var(--cyan);
+  }
+  .btn-gold {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.35);
+    color: var(--gold);
+  }
+  .btn-danger {
+    background: rgba(248, 113, 113, 0.12);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: var(--red);
+  }
+  .toolbar-right {
+    display: flex; align-items: center; gap: 8px; margin-left: auto;
+  }
   main { position: relative; flex: 1; min-height: 0; }
   canvas { display: block; width: 100%; height: 100%; cursor: grab; }
   canvas.dragging { cursor: grabbing; }
@@ -139,13 +159,114 @@
     z-index: 5;
   }
   #tip.on { opacity: 1; }
-  #tip .t-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  #tip .t-head, .panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
   #tip .t-body { color: var(--text); overflow-wrap: anywhere; }
   #tip .t-meta { margin-top: 5px; color: var(--text-mute); font-size: 11px; }
-  #tip .badge {
+  .badge {
     font-size: 10px; padding: 1px 6px; border-radius: 999px;
     border: 1px solid currentColor;
   }
+  .inspector {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    width: 320px;
+    max-width: calc(100% - 32px);
+    padding: 14px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid var(--border);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+    z-index: 8;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .inspector[hidden] { display: none; }
+  .inspector .close-x {
+    margin-left: auto;
+    background: transparent;
+    border: 0;
+    color: var(--text-mute);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 4px;
+  }
+  .inspector .close-x:hover { color: var(--text); }
+  .inspector .i-body {
+    color: var(--text);
+    overflow-wrap: anywhere;
+    background: rgba(11, 15, 26, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    margin: 6px 0 8px;
+  }
+  .inspector .i-meta {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-bottom: 8px;
+  }
+  .inspector .i-emotion {
+    color: var(--cyan);
+    font-size: 11px;
+    margin-bottom: 10px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.08);
+  }
+  .inspector .i-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 8, 16, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 12;
+    padding: 16px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    width: 380px;
+    max-width: 100%;
+    padding: 16px;
+    border-radius: 10px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--text-dim); }
+  .field textarea { resize: vertical; min-height: 76px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  #toast {
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    transform: translateX(-50%);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid var(--border);
+    color: var(--text);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    z-index: 20;
+  }
+  #toast.on { opacity: 1; }
+  #toast.err { border-color: rgba(248, 113, 113, 0.5); color: var(--red); }
+  #toast.ok { border-color: rgba(52, 211, 153, 0.5); color: var(--green); }
   .legend {
     position: absolute; left: 16px; bottom: 12px;
     display: flex; gap: 14px; flex-wrap: wrap;
@@ -179,6 +300,10 @@
     <input type="search" id="q" placeholder="搜索记忆内容 / 用户 ID" />
     <button class="btn" id="reset">重置视角</button>
     <button class="btn" id="reload">刷新数据</button>
+    <div class="toolbar-right">
+      <button class="btn btn-primary" id="btn-add">＋ 新增记忆</button>
+      <button class="btn" id="btn-evolve">立即演化</button>
+    </div>
   </div>
 
   <main>
@@ -193,7 +318,7 @@
       <p>
         在聊天里说一句「记住：我不吃香菜」，或让 bot 正常聊几句——
         自我介绍、偏好会被自动提炼成长期记忆。<br />
-        也可以直接发 <code>/memory add &lt;内容&gt;</code>。
+        也可以直接发 <code>/memory add &lt;内容&gt;</code>，或点击右上角「＋ 新增记忆」。
       </p>
     </div>
     <div class="overlay" id="ov-error" hidden>
@@ -202,12 +327,54 @@
       <p id="err-msg"></p>
     </div>
     <div id="tip"></div>
+
+    <aside class="inspector" id="inspector" hidden>
+      <div class="panel-head">
+        <span class="badge" id="ins-badge">长期</span>
+        <span style="color:var(--text-dim);font-size:11px" id="ins-user"></span>
+        <button class="close-x" id="ins-close" title="关闭">✕</button>
+      </div>
+      <div class="i-body" id="ins-content"></div>
+      <div class="i-meta" id="ins-meta"></div>
+      <div class="i-emotion" id="ins-emotion" hidden></div>
+      <div class="i-actions">
+        <button class="btn btn-gold" id="ins-tier-btn">升为永久</button>
+        <button class="btn btn-danger" id="ins-del-btn">删除记忆</button>
+      </div>
+    </aside>
+
+    <div class="modal-backdrop" id="add-modal" hidden>
+      <form class="modal" id="add-form">
+        <h3>新增记忆</h3>
+        <div class="field">
+          <label for="add-uid">用户 ID（QQ 号 / OpenID / 调试 ID 900000001）</label>
+          <input type="text" id="add-uid" placeholder="例如 10001 或 900000001" required />
+        </div>
+        <div class="field">
+          <label for="add-tier">记忆层级</label>
+          <select id="add-tier">
+            <option value="long">长期记忆（随时间衰减）</option>
+            <option value="permanent">永久记忆（不衰减不遗忘）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="add-content">记忆内容</label>
+          <textarea id="add-content" placeholder="例如：对方对花生过敏 / 喜欢喝冰美式" required></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="add-cancel">取消</button>
+          <button type="submit" class="btn btn-primary" id="add-submit">保存</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="toast"></div>
     <div class="legend">
       <i><span class="ring" style="background: var(--gold)"></span>永久（不遗忘）</i>
       <i><span class="ring" style="background: var(--cyan)"></span>长期（会衰减）</i>
       <i>大小 = 显著度　亮度 = 新鲜度　光晕 = 命中次数</i>
     </div>
-    <div class="hint">滚轮缩放 · 拖拽平移 · 悬停查看</div>
+    <div class="hint">点击星点管理 · 滚轮缩放 · 拖拽平移</div>
   </main>
 </div>
 
@@ -227,7 +394,22 @@
     return m.get('token') || '';
   }
 
-  var API = '/api/plugin-web/memory/graph';
+  function apiHeaders(extra) {
+    var headers = Object.assign({}, extra || {});
+    var k = apiKey();
+    if (k) headers['X-API-Key'] = k;
+    return headers;
+  }
+
+  var API_BASE = '/api/plugin-web/memory';
+  var API = API_BASE + '/graph';
+
+  var SOURCE_LABELS = {
+    manual: '手动',
+    auto: '自动提炼',
+    tool: 'AI 工具',
+    plugin: '插件写入',
+  };
 
   // ---------- 状态 ----------
   var raw = { nodes: [], edges: [], stats: {} };
@@ -236,6 +418,7 @@
   var edges = [];
   var adj = new Map();     // id -> Set(相邻 id)，悬停高亮用
   var hovered = null;
+  var selectedId = null;
   var cam = { x: 0, y: 0, scale: 1 };
   var dragging = false;
   var dragMoved = false;
@@ -245,24 +428,49 @@
   var dpr = 1;
   var userMovedCam = false; // 用户手动调整过视角后，不再自动适配
   var fitted = false;
+  var toastTimer = 0;
 
   var canvas = document.getElementById('c');
   var ctx = canvas.getContext('2d');
   var tip = document.getElementById('tip');
   var statsEl = document.getElementById('stats');
+  var inspectorEl = document.getElementById('inspector');
+  var toastEl = document.getElementById('toast');
+
+  function showToast(msg, kind) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = msg;
+    toastEl.className = 'on ' + (kind || 'ok');
+    toastTimer = setTimeout(function () {
+      toastEl.className = '';
+    }, 2800);
+  }
+
+  async function apiJson(path, options) {
+    var opts = Object.assign({ cache: 'no-store' }, options || {});
+    opts.headers = apiHeaders(opts.headers);
+    var res = await fetch(API_BASE + path, opts);
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) {
+      throw new Error(data.detail || ('HTTP ' + res.status));
+    }
+    return data;
+  }
 
   // ---------- 数据 ----------
   async function load() {
     showOverlay('loading');
     try {
-      var headers = {};
-      var k = apiKey();
-      if (k) headers['X-API-Key'] = k;
-      var res = await fetch(API, { headers: headers, cache: 'no-store' });
+      var res = await fetch(API, { headers: apiHeaders(), cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status + '（接口需要 API Key，请在主界面登录后重试）');
       raw = await res.json();
       renderStats();
       rebuild();
+      if (selectedId != null) {
+        var found = find(selectedId);
+        if (found) renderInspector(found);
+        else closeInspector();
+      }
       if (!raw.nodes.length) showOverlay('empty');
       else showOverlay(null);
     } catch (e) {
@@ -306,7 +514,7 @@
     var q = view.q.toLowerCase();
     return (
       String(n.content).toLowerCase().indexOf(q) >= 0 ||
-      String(n.user).indexOf(q) >= 0
+      String(n.user).toLowerCase().indexOf(q) >= 0
     );
   }
 
@@ -439,8 +647,6 @@
     }
 
     // 星座引力 + 星座间斥力 + 全局向心
-    // 斥力这一项是"可读性"的关键：只靠引力时几团会叠在一起，看不出某颗星
-    // 属于谁——而"记得谁"正是这张图要表达的语义。
     var MIN_SEP = 190;
     for (i = 0; i < nodes.length; i++) {
       var n = nodes[i];
@@ -492,13 +698,15 @@
     ctx.translate(w / 2 + cam.x, h / 2 + cam.y);
     ctx.scale(cam.scale, cam.scale);
 
+    var focus = hovered || (selectedId != null ? find(selectedId) : null);
+
     // 连线
     for (var i = 0; i < edges.length; i++) {
       var e = edges[i];
       var a = find(e.source);
       var b = find(e.target);
       if (!a || !b) continue;
-      var lit = hovered && (hovered.id === e.source || hovered.id === e.target);
+      var lit = focus && (focus.id === e.source || focus.id === e.target);
       ctx.strokeStyle = lit
         ? 'rgba(56, 189, 248, ' + (0.45 + e.weight * 0.5) + ')'
         : 'rgba(148, 163, 184, ' + (0.05 + e.weight * 0.16) + ')';
@@ -531,13 +739,14 @@
         ctx.fill();
       }
 
-      var isHover = hovered && hovered.id === n.id;
-      var linked = hovered && adj.get(hovered.id) && adj.get(hovered.id).has(n.id);
-      var alphaNode = hovered && !isHover && !linked ? 0.35 : 1;
+      var isFocus = focus && focus.id === n.id;
+      var isSelected = selectedId != null && selectedId === n.id;
+      var linked = focus && adj.get(focus.id) && adj.get(focus.id).has(n.id);
+      var alphaNode = focus && !isFocus && !linked ? 0.35 : 1;
 
       ctx.fillStyle = 'rgba(' + base + ', ' + (0.55 + 0.45 * fresh) * alphaNode + ')';
       ctx.beginPath();
-      ctx.arc(n.x, n.y, n.r + (isHover ? 1.6 : 0), 0, Math.PI * 2);
+      ctx.arc(n.x, n.y, n.r + (isFocus ? 1.6 : 0), 0, Math.PI * 2);
       ctx.fill();
 
       // 永久记忆：一圈细金环（不随时间淡忘的视觉承诺）
@@ -549,8 +758,15 @@
         ctx.stroke();
       }
 
-      // 标签：只在星座中心附近或悬停时显示，避免糊成一片
-      if (isHover) {
+      if (isSelected) {
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (isFocus) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.95)';
         ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
         ctx.textAlign = 'center';
@@ -559,7 +775,7 @@
     }
 
     // 用户 ID 标注：画在星座**最上方那颗星**之上，不压住任何星点
-    var box = new Map(); // user -> {minX, maxX, minY, n}
+    var box = new Map();
     for (var m = 0; m < nodes.length; m++) {
       var nn = nodes[m];
       var bb = box.get(nn.user);
@@ -579,7 +795,6 @@
       var cx = (bb.minX + bb.maxX) / 2;
       var cy = bb.minY - 16;
       var tw = ctx.measureText(label).width;
-      // 半透明底衬：星空背景下纯文字容易糊在光晕里
       ctx.fillStyle = 'rgba(11, 15, 26, 0.72)';
       ctx.beginPath();
       ctx.roundRect(cx - tw / 2 - 5, cy - 8, tw + 10, 16, 8);
@@ -616,7 +831,6 @@
     cam.y = 0;
   }
 
-  // 按节点包围盒缩放/平移到画布中央（留 12% 边距）
   function fitToContent() {
     if (!nodes.length) return;
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -627,12 +841,6 @@
     }
     var w = Math.max(1, canvas.clientWidth);
     var h = Math.max(1, canvas.clientHeight);
-    // 边距要盖住星点半径与星座标签（标签画在最上方星点之上约 24px），
-    // 否则贴边的星座会被裁掉半个头、标签直接看不见
-    // 上边距要额外留出星座标签（画在最上方星点之上约 24 世界像素），
-    // 否则顶部那团的标签会被工具栏裁掉——标签是"这团是谁"的唯一线索
-    // 只留「星点半径 + 标签」这一小圈余量：世界坐标里给的 padding 会和
-    // 这里的比例系数叠加，两边都给太大时整张图会缩成中间一小团
     var bw = Math.max(60, maxX - minX) + 56;
     var bh = Math.max(60, maxY - minY) + 76;
     var scale = Math.min((w * 0.94) / bw, (h * 0.94) / bh);
@@ -650,7 +858,6 @@
   }
   window.addEventListener('resize', resize);
 
-  // 屏幕坐标 → 世界坐标
   function toWorld(clientX, clientY) {
     var rect = canvas.getBoundingClientRect();
     var w = canvas.clientWidth;
@@ -685,6 +892,14 @@
     canvas.classList.remove('dragging');
   });
 
+  canvas.addEventListener('click', function (e) {
+    if (dragMoved) return;
+    var p = toWorld(e.clientX, e.clientY);
+    var hit = hitTest(p.x, p.y);
+    if (hit) openInspector(hit);
+    else closeInspector();
+  });
+
   canvas.addEventListener('mousemove', function (e) {
     if (dragging) {
       var dx = e.clientX - last.x;
@@ -700,6 +915,7 @@
     var p = toWorld(e.clientX, e.clientY);
     var hit = hitTest(p.x, p.y);
     hovered = hit;
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
     if (hit) showTip(e, hit);
     else tip.classList.remove('on');
   });
@@ -719,6 +935,7 @@
   function showTip(e, n) {
     var isPerm = n.tier === 'permanent';
     var color = isPerm ? 'var(--gold)' : 'var(--cyan)';
+    var srcLabel = SOURCE_LABELS[n.source] || n.source || '自动提炼';
     tip.innerHTML =
       '<div class="t-head">' +
       '<span class="badge" style="color:' + color + '">' + (isPerm ? '永久' : '长期') + '</span>' +
@@ -728,7 +945,7 @@
       '<div class="t-meta">显著度 ' + n.importance.toFixed(2) +
       ' · 命中 ' + n.hits + ' 次' +
       ' · ' + (n.age_days < 1 ? '今天' : Math.round(n.age_days) + ' 天前') + '记下' +
-      ' · ' + (n.source === 'manual' ? '手动' : '自动提炼') +
+      ' · ' + escapeHtml(srcLabel) +
       '</div>';
     var rect = canvas.getBoundingClientRect();
     var x = e.clientX - rect.left + 14;
@@ -743,6 +960,143 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+
+  // ---------- 详情与管理操作 ----------
+  function renderInspector(n) {
+    var isPerm = n.tier === 'permanent';
+    var badge = document.getElementById('ins-badge');
+    badge.textContent = isPerm ? '永久' : '长期';
+    badge.style.color = isPerm ? 'var(--gold)' : 'var(--cyan)';
+    document.getElementById('ins-user').textContent = '用户 ' + n.user + ' · #' + n.id;
+    document.getElementById('ins-content').textContent = n.content;
+    var srcLabel = SOURCE_LABELS[n.source] || n.source || '自动提炼';
+    document.getElementById('ins-meta').textContent =
+      '显著度 ' + n.importance.toFixed(2) +
+      ' · 命中 ' + n.hits + ' 次' +
+      ' · ' + (n.age_days < 1 ? '今天' : Math.round(n.age_days) + ' 天前') +
+      ' · 来源：' + srcLabel;
+    var tierBtn = document.getElementById('ins-tier-btn');
+    tierBtn.textContent = isPerm ? '降为长期' : '升为永久';
+    inspectorEl.hidden = false;
+  }
+
+  async function openInspector(n) {
+    selectedId = n.id;
+    renderInspector(n);
+    var emoEl = document.getElementById('ins-emotion');
+    emoEl.hidden = true;
+    try {
+      var data = await apiJson('/emotion?user_id=' + encodeURIComponent(n.user));
+      if (selectedId !== n.id) return;
+      if (data && data.state) {
+        var prefix = data.enabled ? '当前情绪：' : '当前情绪（已关闭注入）：';
+        emoEl.textContent = prefix + data.state.description + '（互动 ' + data.state.turns + ' 次）';
+        emoEl.hidden = false;
+      }
+    } catch (e) { /* 情绪加载失败不影响记忆操作 */ }
+  }
+
+  function closeInspector() {
+    selectedId = null;
+    inspectorEl.hidden = true;
+  }
+
+  document.getElementById('ins-close').addEventListener('click', closeInspector);
+
+  document.getElementById('ins-tier-btn').addEventListener('click', async function () {
+    var n = selectedId != null ? find(selectedId) : null;
+    if (!n) return;
+    var nextTier = n.tier === 'permanent' ? 'long' : 'permanent';
+    try {
+      await apiJson('/tier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: n.id, user_id: n.user, tier: nextTier }),
+      });
+      showToast(nextTier === 'permanent' ? '已升为永久记忆' : '已降为长期记忆');
+      await load();
+    } catch (e) {
+      showToast('操作失败：' + e.message, 'err');
+    }
+  });
+
+  document.getElementById('ins-del-btn').addEventListener('click', async function () {
+    var n = selectedId != null ? find(selectedId) : null;
+    if (!n) return;
+    if (!window.confirm('确认删除记忆 #' + n.id + '「' + n.content + '」？')) return;
+    try {
+      await apiJson('/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: n.id, user_id: n.user }),
+      });
+      closeInspector();
+      showToast('记忆已删除');
+      await load();
+    } catch (e) {
+      showToast('删除失败：' + e.message, 'err');
+    }
+  });
+
+  // 新增记忆弹窗
+  var addModal = document.getElementById('add-modal');
+  var addForm = document.getElementById('add-form');
+  document.getElementById('btn-add').addEventListener('click', function () {
+    var sel = selectedId != null ? find(selectedId) : null;
+    if (sel) document.getElementById('add-uid').value = sel.user;
+    addModal.hidden = false;
+    document.getElementById('add-uid').focus();
+  });
+  document.getElementById('add-cancel').addEventListener('click', function () {
+    addModal.hidden = true;
+  });
+  addModal.addEventListener('click', function (e) {
+    if (e.target === addModal) addModal.hidden = true;
+  });
+  addForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var uid = document.getElementById('add-uid').value.trim();
+    var tier = document.getElementById('add-tier').value;
+    var content = document.getElementById('add-content').value.trim();
+    if (!uid || !content) return;
+    var btn = document.getElementById('add-submit');
+    btn.disabled = true;
+    try {
+      var res = await apiJson('/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: uid, tier: tier, content: content }),
+      });
+      document.getElementById('add-content').value = '';
+      addModal.hidden = true;
+      showToast(res.created ? '已新增记忆 #' + res.id : '记忆已存在并强化 #' + res.id);
+      await load();
+    } catch (err) {
+      showToast('保存失败：' + err.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // 立即演化
+  document.getElementById('btn-evolve').addEventListener('click', async function () {
+    var btn = this;
+    btn.disabled = true;
+    try {
+      var r = await apiJson('/evolve', { method: 'POST' });
+      showToast(
+        '演化完成：衰减 ' + r.decayed +
+        ' · 遗忘 ' + r.forgotten +
+        ' · 晋升 ' + r.promoted +
+        ' · 归并 ' + r.merged
+      );
+      await load();
+    } catch (e) {
+      showToast('演化失败：' + e.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   // ---------- 工具栏 ----------
   document.getElementById('tier-seg').addEventListener('click', function (e) {
@@ -767,7 +1121,7 @@
 
   function afterFilter() {
     rebuild();
-    if (!nodes.length) showOverlay(raw.nodes.length ? 'empty' : 'empty');
+    if (!nodes.length) showOverlay('empty');
     else showOverlay(null);
   }
 

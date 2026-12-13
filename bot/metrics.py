@@ -177,4 +177,40 @@ def render_metrics(bot: QingciBot | None) -> str:
                     labels,
                 )
 
+    # ---- 记忆系统（仅读进程内计数器，不查 DB） ----
+    llm = getattr(bot, "llm", None)
+    provider = getattr(llm, "memory", None) if llm is not None else None
+    if provider is not None:
+        provider_name = str(getattr(provider, "name", type(provider).__name__) or "unknown")
+        runtime_fn = getattr(provider, "runtime_metrics", None)
+        runtime_data: dict[str, Any] = {}
+        if callable(runtime_fn):
+            try:
+                res = runtime_fn()
+                if isinstance(res, dict):
+                    runtime_data = res
+            except Exception:
+                logger.debug("采集记忆插件运行指标失败", exc_info=True)
+        is_active = provider_name != "fallback" and bool(runtime_data.get("active", True))
+        c.gauge(
+            "qingci_bot_memory_provider_active",
+            1 if is_active else 0,
+            "记忆提供方是否处于激活状态（1=已挂载非兜底提供方，0=兜底/禁用）",
+            {"provider": provider_name},
+        )
+        if runtime_data:
+            for key, metric_name, help_text in (
+                ("recalls", "qingci_bot_memory_recalls_total", "记忆召回次数"),
+                ("injections", "qingci_bot_memory_injections_total", "记忆成功注入提示词次数"),
+                (
+                    "emotion_injections",
+                    "qingci_bot_memory_emotion_injections_total",
+                    "情绪指令注入提示词次数",
+                ),
+                ("extractions", "qingci_bot_memory_extractions_total", "自动提炼新增记忆次数"),
+                ("summaries", "qingci_bot_memory_summaries_total", "短期会话摘要压缩次数"),
+                ("tool_calls", "qingci_bot_memory_tool_calls_total", "LLM 记忆工具调用次数"),
+            ):
+                c.counter(metric_name, int(runtime_data.get(key, 0) or 0), help_text)
+
     return c.render()

@@ -223,3 +223,17 @@ async def test_whoami_registered_for_everyone(bot):
     plugin = bot.plugin_manager.get("admin")
     matcher = next(m for m in plugin.matchers if (m.meta or {}).get("command") == "whoami")
     assert matcher.permission.label == "EVERYONE"
+
+
+async def test_status_reports_memory_service(bot, tmp_path, monkeypatch):
+    """/status 应展示记忆服务当前状态与统计"""
+    from bot.config import LLMConfig
+    from bot.llm.manager import LLMManager
+    from bot.plugin.protocol.base import PluginBase
+
+    monkeypatch.setattr(PluginBase, "data_dir", property(lambda self: tmp_path))
+    bot.llm = LLMManager(LLMConfig())
+    plugin = await _admin_plugin(bot)
+    text = await plugin._cmd_status(_ctx())
+    assert "记忆服务:" in text
+    assert "长期" in text and "永久" in text

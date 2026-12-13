@@ -18,6 +18,11 @@ const messages = ref([]); // { role: 'user'|'assistant'|'error', text, streaming
 const input = ref('');
 const streaming = ref(false);
 const chatBox = ref(null);
+const showMemoryPanel = ref(false);
+const memoryAvailable = ref(false);
+const memoryItems = ref([]);
+const memoryEmotion = ref(null);
+let refreshTimer = 0;
 
 const {
   connected: wsConnected,
@@ -51,6 +56,11 @@ const {
       const last = messages.value[messages.value.length - 1];
       if (last) last.streaming = false;
       streaming.value = false;
+      // 记忆观察是后台异步任务，稍作延迟再拉取以展示最新提炼与情绪
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        loadMemoryState();
+      }, 350);
     } else if (data.type === 'error') {
       const last = messages.value[messages.value.length - 1];
       if (last && last.streaming) {
@@ -66,10 +76,53 @@ const {
 
 onMounted(() => {
   connect();
+  loadMemoryState();
 });
 onUnmounted(() => {
+  clearTimeout(refreshTimer);
   disconnect();
 });
+
+async function loadMemoryState() {
+  try {
+    const [listRes, emoRes] = await Promise.all([
+      store.apiFetch(`/api/plugin-web/memory/list?user_id=${DEBUG_USER_ID}&limit=30`),
+      store.apiFetch(`/api/plugin-web/memory/emotion?user_id=${DEBUG_USER_ID}`),
+    ]);
+    memoryItems.value = listRes?.items || [];
+    memoryEmotion.value = emoRes || null;
+    memoryAvailable.value = true;
+  } catch (e) {
+    memoryAvailable.value = false;
+  }
+}
+
+async function deleteMemoryItem(item) {
+  try {
+    await store.apiFetch('/api/plugin-web/memory/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, user_id: DEBUG_USER_ID }),
+    });
+    await loadMemoryState();
+  } catch (e) {
+    console.warn('删除调试记忆失败:', e);
+  }
+}
+
+async function clearDebugMemory() {
+  if (!window.confirm('清空调试会话积累的所有记忆与情绪状态？')) return;
+  try {
+    await store.apiFetch('/api/plugin-web/memory/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: DEBUG_USER_ID }),
+    });
+    await loadMemoryState();
+  } catch (e) {
+    console.warn('清空调试记忆失败:', e);
+  }
+}
 
 function send() {
   const text = input.value.trim();
@@ -130,6 +183,29 @@ function scrollDown() {
         </div>
         <div class="action-bar">
           <button
+            v-if="memoryAvailable"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click="showMemoryPanel = !showMemoryPanel"
+          >
+            ✦ 记忆 {{ memoryItems.length }}
+            <span
+              v-if="memoryEmotion?.enabled && memoryEmotion?.state?.description"
+              class="emo-chip"
+            >
+              · {{ memoryEmotion.state.description }}
+            </span>
+          </button>
+          <button
+            v-if="memoryAvailable"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="!memoryItems.length && !memoryEmotion?.state?.turns"
+            @click="clearDebugMemory"
+          >
+            清空调试记忆
+          </button>
+          <button
             class="btn btn-secondary btn-sm"
             :disabled="!messages.length"
             @click="clearSession"
@@ -137,6 +213,37 @@ function scrollDown() {
             清空会话
           </button>
         </div>
+      </div>
+
+      <div v-if="memoryAvailable && showMemoryPanel" class="memory-panel">
+        <div class="memory-panel-head">
+          <span>调试记忆（用户 {{ DEBUG_USER_ID }}）</span>
+          <span v-if="memoryEmotion?.state" class="memory-emo-text">
+            情绪：{{ memoryEmotion.state.description }} （心情
+            {{ memoryEmotion.state.mood.toFixed(2) }} · 亲近
+            {{ memoryEmotion.state.affinity.toFixed(2) }}）
+          </span>
+        </div>
+        <div v-if="memoryItems.length === 0" class="memory-empty">
+          暂无沉淀记忆。对话中说「记住…」或自我介绍会自动提炼到这里。
+        </div>
+        <ul v-else class="memory-list">
+          <li v-for="m in memoryItems" :key="m.id" class="memory-item">
+            <span class="tag" :class="m.tier === 'permanent' ? 'tag-perm' : 'tag-accent'">
+              {{ m.tier === 'permanent' ? '永久' : '长期' }}
+            </span>
+            <span class="memory-text">{{ m.content }}</span>
+            <span class="memory-meta">命中 {{ m.hits }}</span>
+            <button
+              type="button"
+              class="btn btn-danger btn-xs"
+              aria-label="删除此条记忆"
+              @click="deleteMemoryItem(m)"
+            >
+              删除
+            </button>
+          </li>
+        </ul>
       </div>
 
       <div ref="chatBox" class="chat-box">
@@ -184,6 +291,67 @@ function scrollDown() {
 <style scoped>
 .tag-status {
   margin-left: 10px;
+}
+.emo-chip {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.memory-panel {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border-color);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.memory-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.memory-emo-text {
+  font-weight: 400;
+  color: var(--blue);
+}
+.memory-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.memory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.memory-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.memory-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.memory-meta {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.btn-xs {
+  padding: 2px 8px;
+  font-size: 11px;
 }
 .chat-page {
   flex: 1;

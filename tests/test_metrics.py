@@ -138,3 +138,29 @@ def test_manager_failure_is_isolated():
 
     assert "qingci_bot_up 1" in _lines(out)
     assert "qingci_bot_plugins_loaded 1" in _lines(out)
+
+
+def test_memory_metrics_exported_without_db():
+    """记忆提供方挂载后应输出活跃度与进程内计数器"""
+    provider = SimpleNamespace(
+        name="memory",
+        runtime_metrics=lambda: {
+            "active": True,
+            "recalls": 12,
+            "injections": 9,
+            "emotion_injections": 3,
+            "extractions": 4,
+            "summaries": 1,
+            "tool_calls": 2,
+        },
+    )
+    out = render_metrics(_fake_bot(llm=SimpleNamespace(memory=provider)))
+    lines = _lines(out)
+
+    assert 'qingci_bot_memory_provider_active{provider="memory"} 1' in lines
+    assert "qingci_bot_memory_recalls_total 12" in lines
+    assert "qingci_bot_memory_injections_total 9" in lines
+    assert "qingci_bot_memory_emotion_injections_total 3" in lines
+    assert "qingci_bot_memory_extractions_total 4" in lines
+    assert "qingci_bot_memory_summaries_total 1" in lines
+    assert "qingci_bot_memory_tool_calls_total 2" in lines

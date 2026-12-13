@@ -917,3 +917,298 @@ def test_extract_role_location_allergy_diet_learning_pet():
 
     # 噪声过滤：非地名「好人」、状态句「我是真的累」不误提炼
     assert extract_facts("我是好人，我是真的累") == []
+
+
+# ──────────────────────────────────────────────────────────────────
+# 联动增强：启停、热重载防串实例、Config Schema、工具、导出、事件总线、Web API
+# ──────────────────────────────────────────────────────────────────
+
+
+class _FakeReq:
+    """最小请求替身：提供 query_params 与 json()"""
+
+    def __init__(self, *, query: dict | None = None, body: object = None):
+        self.query_params = query or {}
+        self._body = body
+
+    async def json(self):
+        if isinstance(self._body, Exception):
+            raise self._body
+        return self._body
+
+
+async def test_on_disable_enable_and_config_update_sync_runtime(tmp_path, monkeypatch):
+    """禁用/启用/配置热更新必须同步接管或交还 LLMManager、ToolRegistry 与定时任务"""
+    from bot.config import LLMConfig
+    from bot.core.scheduler import BotScheduler
+    from bot.llm.manager import LLMManager
+    from bot.llm.memory import FallbackMemoryProvider
+    from bot.llm.tools import ToolRegistry
+    from bot.plugin.protocol.base import PluginBase
+
+    monkeypatch.setattr(PluginBase, "data_dir", property(lambda self: tmp_path))
+    manager = LLMManager(LLMConfig())
+    registry = ToolRegistry()
+    scheduler = BotScheduler()
+
+    plugin = MemoryPlugin()
+    plugin.config = SimpleNamespace(plugins={})
+    plugin.llm = manager
+    plugin.tool_registry = registry
+    plugin.scheduler = scheduler
+
+    await plugin.on_load()
+    try:
+        assert manager.memory is plugin
+        assert registry.has("memory_search")
+        assert registry.has("memory_save")
+        assert registry.has("memory_forget")
+        assert scheduler.get_jobs()
+
+        # 禁用：交还控制权、注销工具、移除定时任务
+        await plugin.on_disable()
+        assert isinstance(manager.memory, FallbackMemoryProvider)
+        assert not registry.has("memory_search")
+        assert not scheduler.get_jobs()
+
+        # 重新启用：恢复全部绑定
+        await plugin.on_enable()
+        assert manager.memory is plugin
+        assert registry.has("memory_search")
+        assert scheduler.get_jobs()
+
+        # 通过 Config 热更新关闭 enabled：同样交还控制权
+        plugin.plugin_config = MemoryPlugin.Config(enabled=False, emotion={"enabled": False})
+        await plugin.on_config_update()
+        assert isinstance(manager.memory, FallbackMemoryProvider)
+        assert not registry.has("memory_save")
+        assert plugin._settings.emotion is False
+
+        # 再次热更新开启
+        plugin.plugin_config = MemoryPlugin.Config(enabled=True, emotion_enabled=True)
+        await plugin.on_config_update()
+        assert manager.memory is plugin
+        assert registry.has("memory_save")
+        assert plugin._settings.emotion is True
+    finally:
+        plugin.db = None
+        await plugin.on_unload()
+
+
+async def test_hot_reload_old_unload_does_not_clobber_new_instance(tmp_path, monkeypatch):
+    """热重载顺序是新实例 on_load → 旧实例 on_unload，旧实例不得注销新实例的绑定"""
+    from bot.config import LLMConfig
+    from bot.core.scheduler import BotScheduler
+    from bot.llm.manager import LLMManager
+    from bot.llm.tools import ToolRegistry
+    from bot.plugin.protocol.base import PluginBase
+
+    monkeypatch.setattr(PluginBase, "data_dir", property(lambda self: tmp_path))
+    manager = LLMManager(LLMConfig())
+    registry = ToolRegistry()
+    scheduler = BotScheduler()
+
+    old_p = MemoryPlugin()
+    old_p.config = SimpleNamespace(plugins={})
+    old_p.llm = manager
+    old_p.tool_registry = registry
+    old_p.scheduler = scheduler
+    await old_p.on_load()
+
+    new_p = MemoryPlugin()
+    new_p.config = SimpleNamespace(plugins={})
+    new_p.llm = manager
+    new_p.tool_registry = registry
+    new_p.scheduler = scheduler
+    await new_p.on_load()
+
+    try:
+        # 模拟 PluginManager.reload 卸载旧实例
+        await old_p.on_unload()
+        assert manager.memory is new_p, "旧实例卸载顶掉了新实例的 MemoryProvider"
+        assert registry.has("memory_search"), "旧实例卸载误删了新实例的 LLM 工具"
+        assert len(scheduler.get_jobs()) == 1, "旧实例卸载误删了新实例的定时演化任务"
+    finally:
+        await new_p.on_unload()
+
+
+async def test_memory_config_schema_for_webui_and_compat():
+    """Config Schema 必须是扁平基元字段供 WebUI 渲染，且兼容旧嵌套 emotion.enabled"""
+    schema = MemoryPlugin.Config.model_json_schema()
+    props = schema["properties"]
+    assert props["enabled"]["type"] == "boolean"
+    assert props["emotion_enabled"]["type"] == "boolean"
+    assert props["max_inject_chars"]["type"] == "integer"
+
+    cfg = MemoryPlugin.Config(emotion={"enabled": False}, recall_limit=5)
+    assert cfg.emotion_enabled is False
+    assert MemorySettings.from_config(cfg).emotion is False
+    assert MemorySettings.from_config(cfg).recall_limit == 5
+
+
+async def test_llm_memory_tools_user_isolation_and_context(tmp_path, monkeypatch):
+    """Function Calling 记忆工具严格按当前对话上下文用户隔离"""
+    from bot.config import LLMConfig
+    from bot.llm.manager import LLMManager
+    from bot.llm.tools import ChatCallContext, ToolRegistry, current_chat_context
+    from bot.plugin.protocol.base import PluginBase
+
+    monkeypatch.setattr(PluginBase, "data_dir", property(lambda self: tmp_path))
+    manager = LLMManager(LLMConfig())
+    registry = ToolRegistry()
+    plugin = MemoryPlugin()
+    plugin.config = SimpleNamespace(plugins={})
+    plugin.llm = manager
+    plugin.tool_registry = registry
+    await plugin.on_load()
+
+    try:
+        # 无对话上下文时安全返回提示
+        no_ctx = await registry.execute("memory_save", {"content": "测试"})
+        assert "当前不在对话上下文" in no_ctx
+
+        # 用户 1 写入一条记忆
+        tok1 = current_chat_context.set(
+            ChatCallContext(session_key="private:1", user_id=1, group_id=0, message_type="private")
+        )
+        try:
+            saved = await registry.execute(
+                "memory_save", {"content": "喜欢乌龙茶", "permanent": True}
+            )
+            assert "已记住" in saved
+            searched = await registry.execute("memory_search", {"query": "乌龙茶"})
+            assert "喜欢乌龙茶" in searched
+        finally:
+            current_chat_context.reset(tok1)
+
+        mem_id = plugin._store.list_memories(scope=SCOPE_USER, scope_id=1)[0].id
+
+        # 用户 2 既搜不到也删不掉用户 1 的记忆
+        tok2 = current_chat_context.set(
+            ChatCallContext(session_key="private:2", user_id=2, group_id=0, message_type="private")
+        )
+        try:
+            assert "未找到" in await registry.execute("memory_search", {"query": "乌龙茶"})
+            assert "未找到" in await registry.execute("memory_forget", {"memory_id": mem_id})
+        finally:
+            current_chat_context.reset(tok2)
+
+        assert plugin._store.get(mem_id) is not None
+
+        # 用户 1 本人可以删除
+        tok1b = current_chat_context.set(
+            ChatCallContext(session_key="private:1", user_id=1, group_id=0, message_type="private")
+        )
+        try:
+            assert "已删除" in await registry.execute("memory_forget", {"memory_id": mem_id})
+        finally:
+            current_chat_context.reset(tok1b)
+        assert plugin._store.get(mem_id) is None
+        assert plugin.runtime_metrics()["tool_calls"] >= 6
+    finally:
+        await plugin.on_unload()
+
+
+async def test_exports_and_event_bus_integration(tmp_path, monkeypatch):
+    """跨插件 exports 6 个接口与 EventBus 6 类事件全链路工作"""
+    from bot.core.event_bus import EventBus
+    from bot.plugin.protocol.base import PluginBase
+
+    monkeypatch.setattr(PluginBase, "data_dir", property(lambda self: tmp_path))
+    bus = EventBus()
+    events: list[tuple[str, dict]] = []
+
+    async def _on_evt(etype: str, data: dict) -> None:
+        events.append((etype, data))
+
+    await bus.subscribe("*", _on_evt)
+
+    plugin = MemoryPlugin()
+    plugin.config = SimpleNamespace(plugins={})
+    plugin.event_bus = bus
+    await plugin.on_load()
+
+    try:
+        exp = plugin._exports
+        assert set(exp) >= {
+            "recall",
+            "remember",
+            "forget",
+            "list_memories",
+            "get_emotion",
+            "stats",
+        }
+        mem_id, created = await exp["remember"](42, "喜欢打羽毛球", tier=TIER_LONG)
+        assert created is True
+        listed = await exp["list_memories"](42)
+        assert len(listed) == 1 and listed[0]["content"] == "喜欢打羽毛球"
+        recalled = await exp["recall"](42, "羽毛球", limit=5)
+        assert recalled and recalled[0]["id"] == mem_id
+        emo = await exp["get_emotion"](42)
+        assert "description" in emo
+        all_stats = await exp["stats"]()
+        assert all_stats["total"] == 1 and all_stats["users"] == 1
+
+        # 触发情绪变动、升层、演化、删除与清空事件
+        await plugin.augment_prompt(
+            session_key="private:42",
+            user_id=42,
+            group_id=0,
+            query="谢谢，你真棒",
+            system_prompt="P",
+        )
+        await plugin._cmd_memory(ctx(f"pin #{mem_id}", user_id=42))
+        await plugin._cmd_memory(ctx(f"forget #{mem_id}", user_id=42))
+        await exp["remember"](42, "第一条相似测试内容")
+        plugin._store.upsert(
+            scope=SCOPE_USER, scope_id=42, content="第一条相似测试内容啊", importance=0.3
+        )
+        await plugin._evolve_now(consolidate_all=True)
+        await plugin._cmd_memory(ctx("clear", user_id=42))
+
+        seen_types = {t for t, _ in events}
+        assert {
+            "memory.saved",
+            "memory.emotion_changed",
+            "memory.tier_changed",
+            "memory.deleted",
+            "memory.evolved",
+            "memory.cleared",
+        } <= seen_types
+    finally:
+        await plugin.on_unload()
+
+
+async def test_web_management_apis_crud_and_evolve(tmp_path):
+    """Web API: list / emotion / add / tier / delete / clear / evolve 全链路"""
+    plugin = make_plugin(tmp_path)
+
+    add_res = await plugin._api_add(
+        _FakeReq(body={"user_id": "101", "content": "对芒果过敏", "tier": "long"})
+    )
+    assert add_res["created"] is True
+    mid = add_res["id"]
+
+    list_res = await plugin._api_list(_FakeReq(query={"user_id": "101", "q": "芒果"}))
+    assert len(list_res["items"]) == 1
+    assert list_res["items"][0]["id"] == mid
+
+    tier_res = await plugin._api_tier(
+        _FakeReq(body={"id": mid, "user_id": "101", "tier": "permanent"})
+    )
+    assert tier_res["ok"] is True
+    assert tier_res["memory"]["tier"] == TIER_PERMANENT
+
+    emo_res = await plugin._api_emotion(_FakeReq(query={"user_id": "101"}))
+    assert emo_res["user_id"] == "101"
+    assert "description" in emo_res["state"]
+
+    evolve_res = await plugin._api_evolve(_FakeReq())
+    assert set(evolve_res) == {"decayed", "forgotten", "promoted", "merged"}
+
+    del_res = await plugin._api_delete(_FakeReq(body={"id": mid, "user_id": "101"}))
+    assert del_res == {"ok": True, "deleted": 1}
+
+    await plugin._api_add(_FakeReq(body={"user_id": "101", "content": "临时"}))
+    clear_res = await plugin._api_clear(_FakeReq(body={"user_id": "101"}))
+    assert clear_res["ok"] is True and clear_res["deleted"] == 1

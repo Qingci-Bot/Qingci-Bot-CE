@@ -522,6 +522,66 @@ async def test_chat_stream_empty_rolls_back(manager):
     assert db.sessions == []
 
 
+async def test_chat_contextvar_bound_and_reset_in_chat_and_stream(manager):
+    """chat 与 chat_stream 执行期间通过 ContextVar 暴露会话身份，结束后清理"""
+    from bot.llm.tools import get_current_chat_context
+
+    seen: list[tuple[str, int | str]] = []
+
+    class CtxAdapter(FakeAdapter):
+        async def chat_detail(self, messages, **kwargs):
+            ctx = get_current_chat_context()
+            assert ctx is not None
+            seen.append((ctx.session_key, ctx.user_id))
+            return await super().chat_detail(messages, **kwargs)
+
+        async def chat_stream(self, messages, **kwargs):
+            ctx = get_current_chat_context()
+            assert ctx is not None
+            seen.append((ctx.session_key, ctx.user_id))
+            async for c in super().chat_stream(messages, **kwargs):
+                yield c
+
+    manager._config.enable_tools = False
+    manager._adapter = CtxAdapter()
+    assert get_current_chat_context() is None
+
+    await manager.chat("hi", message_type="group", group_id=88, user_id=9)
+    assert get_current_chat_context() is None
+
+    async for _ in manager.chat_stream("hello", message_type="private", user_id=7):
+        pass
+    assert get_current_chat_context() is None
+    assert seen == [("group:88:9", 9), ("private:7", 7)]
+
+
+async def test_chat_stream_rewrite_does_not_duplicate_user_message_in_db(manager):
+    """回归：chat_stream 触发摘要重写后不得再独立落库一次用户消息"""
+    from bot.llm.memory import HistoryDecision
+
+    db = FakeDB()
+    manager._db = db
+    key = "private:1"
+    db.sessions = [(key, "user", "old1"), (key, "assistant", "old2")]
+    provider = FakeMemoryProvider(
+        decision=HistoryDecision(
+            messages=[
+                {"role": "system", "content": "[对话摘要] 历史"},
+                {"role": "user", "content": "新消息"},
+            ],
+            rewrite=True,
+        )
+    )
+    manager.set_memory_provider(provider)
+
+    chunks = []
+    async for c in manager.chat_stream("新消息", message_type="private", user_id=1):
+        chunks.append(c)
+    assert "".join(chunks) == "你好"
+    user_rows = [s for s in db.sessions if s == (key, "user", "新消息")]
+    assert len(user_rows) == 1
+
+
 # ---------- reload / close / check_availability ----------
 
 
