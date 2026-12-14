@@ -386,7 +386,11 @@ def create_app() -> FastAPI:
                     continue
                 system_prompt = None
                 chat_plugin = bot.plugin_manager.get("chat")
-                if chat_plugin is not None and hasattr(chat_plugin, "build_system_prompt"):
+                if (
+                    chat_plugin is not None
+                    and getattr(chat_plugin, "enabled", True)
+                    and hasattr(chat_plugin, "build_system_prompt")
+                ):
                     try:
                         system_prompt = await chat_plugin.build_system_prompt(
                             session_key=f"private:{user_id}", message=message

@@ -65,6 +65,13 @@ class FakeConfig:
         self.rate_limit = SimpleNamespace(enabled=False)
         self.llm = SimpleNamespace(enabled=False, api_key="", api_url="")
         self.rag = SimpleNamespace(enabled=False)
+        self.image = SimpleNamespace(enabled=False, model="dall-e-3", api_key="", api_url="")
+        self.voice = SimpleNamespace(
+            enabled=False,
+            reply_mode="off",
+            stt=SimpleNamespace(enabled=True),
+            tts=SimpleNamespace(enabled=True, provider="edge", voice="zh-CN-XiaoxiaoNeural"),
+        )
         self.plugins_config: dict[str, dict] = {}
 
     def get_plugin_config(self, plugin_name: str) -> dict | None:

@@ -42,6 +42,8 @@ self.knowledge_store - 知识库（可能为 None）
 import logging
 from datetime import UTC, datetime, timezone
 
+from pydantic import BaseModel, Field
+
 from bot.plugin.base import PluginBase
 from bot.plugin.events import FriendRequestEvent, GroupIncreaseNotice
 from bot.plugin.matcher import (
@@ -64,6 +66,12 @@ class TemplatePlugin(PluginBase):
 
     复制后修改类名和 name 属性，其余按需删减。
     """
+
+    class Config(BaseModel):
+        """插件级配置（自动映射到 config.yaml 的 plugins.<name> 与 WebUI 表单）"""
+
+        greeting: str = Field(default="你好！", description="示例问候语")
+        enable_tool: bool = Field(default=True, description="是否启用 get_time 工具")
 
     # ========== 插件元信息（必填 name，其余可选）==========
     name = "template"
@@ -182,7 +190,23 @@ class TemplatePlugin(PluginBase):
             )
 
         # ─── 9. 注册 Function Calling 工具（需 self.tool_registry 可用）─
-        if self.tool_registry is not None:
+        # replace=True 防止热重载新旧实例交替窗口报工具重名错
+        self._sync_tools()
+
+        # ─── 10. 导出跨插件服务与订阅事件总线（owner=self.name 卸载自动退订）─
+        self.export("get_time", self._tool_get_time)
+        if self.event_bus is not None:
+            await self.event_bus.subscribe(
+                "group.config_changed", self._on_group_config_changed, owner=self.name
+            )
+
+        logger.info(f"[{self.name}] 插件加载完成 (matchers: {len(self.matchers)})")
+
+    def _sync_tools(self) -> None:
+        if self.tool_registry is None:
+            return
+        cfg_enabled = bool(getattr(self.plugin_config, "enable_tool", True))
+        if self.enabled and cfg_enabled:
             self.tool_registry.register(
                 name="get_time",
                 description="获取当前时间",
@@ -196,16 +220,35 @@ class TemplatePlugin(PluginBase):
                     },
                 },
                 handler=self._tool_get_time,
+                replace=True,
             )
+        else:
+            self.tool_registry.unregister("get_time", handler=self._tool_get_time)
 
-        logger.info(f"[{self.name}] 插件加载完成 (matchers: {len(self.matchers)})")
+    async def on_config_update(self) -> None:
+        """配置热更新钩子"""
+        self._sync_tools()
+
+    async def on_disable(self) -> None:
+        """插件禁用钩子（卸载工具或暂停后台动作）"""
+        if self.tool_registry is not None:
+            self.tool_registry.unregister("get_time", handler=self._tool_get_time)
+
+    async def on_enable(self) -> None:
+        """插件启用钩子（恢复工具注册）"""
+        self._sync_tools()
+
+    async def _on_group_config_changed(self, event_type: str, data: dict) -> None:
+        logger.debug(f"[{self.name}] 收到事件 {event_type}: {data}")
 
     async def on_unload(self):
-        """插件卸载时调用 —— 清理定时任务、关闭连接等"""
+        """插件卸载时调用 —— 清理工具、异步会话等资源"""
         logger.info(f"[{self.name}] 插件卸载中...")
 
-        # 定时任务由 PluginManager 自动按 owner 清理，无需手动操作
-        # 但如果有额外的异步资源（如 aiohttp session），应在此关闭
+        # 带 handler 校验注销，避免热重载时旧实例误删新实例刚注册的工具
+        if self.tool_registry is not None:
+            self.tool_registry.unregister("get_time", handler=self._tool_get_time)
+        # 定时任务与 EventBus(owner=self.name) 订阅由 PluginManager 自动清理
 
         logger.info(f"[{self.name}] 插件已卸载")
 

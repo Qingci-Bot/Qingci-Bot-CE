@@ -40,6 +40,17 @@
     "reason": "",               //   不可用原因（未安装 / 浏览器缺失等）
     "checked": true             //   是否已完成后台探测
   },
+  "memory": {
+    "provider": "memory",
+    "active": true
+  },
+  "capabilities": {
+    "knowledge": { "enabled": true, "active": true, "mode": "keyword", "documents": 2, "chunks": 8 },
+    "voice": { "enabled": true, "active": false, "stt_enabled": false, "tts_enabled": false, "tts_provider": "edge", "reply_mode": "off" },
+    "imagegen": { "enabled": true, "active": false, "model": "dall-e-3" },
+    "rate_limit": { "enabled": true },
+    "filter": { "enabled": false, "words": 0 }
+  },
   "platforms": [
     {
       "name": "qq",                  // 适配器标识，与事件的 platform 字段一致
@@ -185,6 +196,24 @@
 | DELETE | `/{name}`       | 是  | 删除实例                          |
 | PUT    | `/{name}`       | 是  | 重命名实例（同步重命名目录与 instance.json） |
 | POST   | `/{name}/start` | 是  | 切换/启动到指定实例（跨进程重启）             |
+
+## 插件 Web API `/api/plugin-web/<plugin_name>`
+
+- 插件通过 `PluginBase.register_api()` 挂载 HTTP 接口，鉴权对齐 `require_auth`（配置了 `api_key` 时需携带 `X-API-Key`）。
+- 插件未加载时返回 `404`；插件处于**禁用状态**时统一拦截并返回 `503`。
+- `EventBus.subscribe(..., owner=plugin.name)` 注册的事件订阅在插件卸载时由框架自动批量退订。
+
+### 知识库管理 `/api/plugin-web/knowledge`
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | -- | --- |
+| GET | `/status` | 是 | 知识库运行摘要（模式、文档数、分块数） |
+| GET | `/list` | 是 | 列出知识库文档及状态摘要 |
+| GET | `/doc?name=<文档名>` | 是 | 读取单篇文档原文（内置路径穿越校验） |
+| POST | `/add` | 是 | 新增或覆盖知识文档（JSON `{name, content, overwrite?}`） |
+| POST | `/delete` | 是 | 删除指定知识文档（JSON `{name}`） |
+| GET | `/search?q=<关键词>&top_k=5` | 是 | 检索知识库命中片段 |
+| POST | `/reload` | 是 | 异步重建知识库索引 |
 
 ## WebSocket
 

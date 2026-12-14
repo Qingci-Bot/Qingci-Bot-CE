@@ -237,3 +237,51 @@ async def test_status_reports_memory_service(bot, tmp_path, monkeypatch):
     text = await plugin._cmd_status(_ctx())
     assert "记忆服务:" in text
     assert "长期" in text and "永久" in text
+
+
+async def test_group_command_invalidates_chat_cache_via_event_bus(bot):
+    """/group 经 EventBus 发布 group.config_changed 失效 chat 缓存，且不报错"""
+    from bot.plugin.matcher import MatcherContext
+
+    plugin = await _admin_plugin(bot)
+    assert bot.event_bus.has_subscribers("group.config_changed") is True
+    from bot.plugin.builtin.chat import _group_config_cache
+
+    plugin.db = _FakeGroupDb({200: {"enabled": True, "trigger_mode": "at"}})
+    _group_config_cache[200] = {"enabled": True, "trigger_mode": "at"}
+
+    ctx = MatcherContext(
+        raw_event={"platform": "qq", "group_id": "200", "user_id": str(ADMIN_ID)},
+        type="message",
+        detail_type="group",
+        message_type="group",
+        user_id=ADMIN_ID,
+        group_id=200,
+        plain_text="/group off",
+        args="off",
+    )
+    text = await plugin._cmd_group(ctx)
+    assert "已关闭" in text
+    assert 200 not in _group_config_cache
+
+
+async def test_admin_config_update_clears_llm_cache_and_status_lists_capabilities(bot, tmp_path):
+    """on_config_update 清空 LLM 探测缓存，且 /status 汇总已激活能力插件"""
+    from bot.rag.knowledge import KnowledgeStore
+
+    bot.knowledge_store = KnowledgeStore(root=tmp_path / "kb", mode="keyword")
+    bot.config.rag.enabled = True
+    bot.config.voice.enabled = True
+    bot.config.voice.tts.enabled = True
+    bot.config.image.enabled = True
+
+    plugin = await _admin_plugin(bot)
+    assert plugin._llm_check_cache[1] > 0
+    await plugin.on_config_update()
+    assert plugin._llm_check_cache == (False, 0.0)
+    plugin._llm_check_cache = (True, 9e18)
+
+    text = await plugin._cmd_status(_ctx())
+    assert "知识库: 已启用" in text
+    assert "语音服务: 已启用" in text
+    assert "AI 绘图: 已启用" in text

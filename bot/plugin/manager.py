@@ -641,6 +641,13 @@ class PluginManager(PluginWebMixin, PluginMetricsMixin):
                     await dispatcher.clear_steps_for(name)
                 except Exception:
                     logger.exception(f"清理插件 {name} 会话阶梯异常")
+            # 自动清理通过 EventBus(owner=name) 注册的事件订阅，防止热重载幽灵回调
+            event_bus = getattr(plugin.bot, "event_bus", None) if plugin.bot else None
+            if event_bus is not None and hasattr(event_bus, "unsubscribe_by_owner"):
+                try:
+                    await event_bus.unsubscribe_by_owner(name)
+                except Exception:
+                    logger.exception(f"清理插件 {name} 事件订阅异常")
             logger.info(f"插件已卸载: {name}")
         # 清理加载错误记录（已卸载则不再展示 error 状态幽灵条目）
         self._load_errors.pop(name, None)
@@ -665,6 +672,19 @@ class PluginManager(PluginWebMixin, PluginMetricsMixin):
             await plugin.on_disable()
         except Exception:
             logger.exception(f"插件 {name} on_disable 异常")
+        # 暂停插件名下定时任务，避免禁用期间继续触发
+        scheduler = getattr(plugin.bot, "scheduler", None) if plugin.bot else None
+        if scheduler is not None and hasattr(scheduler, "pause_jobs_by_owner"):
+            try:
+                scheduler.pause_jobs_by_owner(name)
+            except Exception:
+                logger.exception(f"暂停插件 {name} 定时任务异常")
+        # 临时注销由 @llm_tool 收集注册的 LLM 工具（保留 _tool_collector 供恢复）
+        tool_names = self._plugin_tools.pop(name, [])
+        registry = getattr(plugin.bot, "tool_registry", None) if plugin.bot is not None else None
+        if tool_names and registry is not None:
+            for full_name in tool_names:
+                registry.unregister(full_name)
         # 禁用时清除该插件名下挂起的会话阶梯（多轮交互等待态不再续接）
         dispatcher = getattr(plugin.bot, "dispatcher", None) if plugin.bot else None
         if dispatcher is not None:
@@ -692,6 +712,22 @@ class PluginManager(PluginWebMixin, PluginMetricsMixin):
             await plugin.on_enable()
         except Exception:
             logger.exception(f"插件 {name} on_enable 异常")
+        # 恢复插件名下定时任务
+        scheduler = getattr(plugin.bot, "scheduler", None) if plugin.bot else None
+        if scheduler is not None and hasattr(scheduler, "resume_jobs_by_owner"):
+            try:
+                scheduler.resume_jobs_by_owner(name)
+            except Exception:
+                logger.exception(f"恢复插件 {name} 定时任务异常")
+        # 恢复由 @llm_tool 收集注册的 LLM 工具
+        collector = getattr(plugin, "_tool_collector", None)
+        registry = getattr(plugin.bot, "tool_registry", None) if plugin.bot is not None else None
+        if collector and registry is not None:
+            from .llm_tool import register_tools
+
+            registered = register_tools(registry, name, collector)
+            if registered:
+                self._plugin_tools[name] = registered
         self._invalidate_matchers_cache()
         logger.info(f"插件已启用: {name}")
 

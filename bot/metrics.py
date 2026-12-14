@@ -137,11 +137,16 @@ def render_metrics(bot: QingciBot | None) -> str:
     if manager is not None:
         plugins = getattr(manager, "plugins", {}) or {}
         loaded = 0
+        disabled = 0
         for plugin in plugins.values():
             # PluginStatus.LOADED 的值为 "loaded"；直接比字符串避免循环导入
-            if getattr(plugin, "status", "") == "loaded":
+            status = getattr(plugin, "status", "")
+            if status == "loaded":
                 loaded += 1
+            elif status == "disabled":
+                disabled += 1
         c.gauge("qingci_bot_plugins_loaded", loaded, "已加载插件数")
+        c.gauge("qingci_bot_plugins_disabled", disabled, "已禁用插件数")
 
         for name in plugins:
             try:
@@ -212,5 +217,57 @@ def render_metrics(bot: QingciBot | None) -> str:
                 ("tool_calls", "qingci_bot_memory_tool_calls_total", "LLM 记忆工具调用次数"),
             ):
                 c.counter(metric_name, int(runtime_data.get(key, 0) or 0), help_text)
+
+    # ---- 内置能力状态（仅读内存状态，不查 DB） ----
+    def _plugin_summary(plugin_name: str) -> dict[str, Any] | None:
+        if manager is None or not hasattr(manager, "get"):
+            return None
+        try:
+            plugin = manager.get(plugin_name)
+            fn = getattr(plugin, "get_status_summary", None) if plugin is not None else None
+            if callable(fn):
+                res = fn()
+                return res if isinstance(res, dict) else None
+        except Exception:
+            logger.debug(f"采集插件 {plugin_name} 能力指标失败", exc_info=True)
+        return None
+
+    bot_cfg = getattr(bot, "config", None)
+    store = getattr(bot, "knowledge_store", None)
+    kb_st = _plugin_summary("knowledge")
+    if kb_st is not None:
+        rag_active = bool(kb_st.get("active", False))
+        rag_chunks = int(kb_st.get("chunks", 0) or 0)
+    else:
+        rag_cfg = getattr(bot_cfg, "rag", None)
+        rag_active = bool(
+            rag_cfg is not None and getattr(rag_cfg, "enabled", False) and store is not None
+        )
+        rag_chunks = int(getattr(store, "chunk_count", 0) or 0) if store is not None else 0
+    c.gauge("qingci_bot_rag_active", 1 if rag_active else 0, "知识库（RAG）是否激活")
+    c.gauge("qingci_bot_rag_chunks", rag_chunks, "知识库已索引分块数")
+
+    voice_st = _plugin_summary("voice")
+    if voice_st is not None:
+        voice_active = bool(voice_st.get("active", False))
+    else:
+        v_cfg = getattr(bot_cfg, "voice", None)
+        voice_active = bool(
+            v_cfg is not None
+            and getattr(v_cfg, "enabled", False)
+            and (
+                getattr(getattr(v_cfg, "stt", None), "enabled", False)
+                or getattr(getattr(v_cfg, "tts", None), "enabled", False)
+            )
+        )
+    c.gauge("qingci_bot_voice_active", 1 if voice_active else 0, "语音收发服务是否激活")
+
+    img_st = _plugin_summary("imagegen")
+    if img_st is not None:
+        img_active = bool(img_st.get("active", False))
+    else:
+        img_cfg = getattr(bot_cfg, "image", None)
+        img_active = bool(img_cfg is not None and getattr(img_cfg, "enabled", False))
+    c.gauge("qingci_bot_imagegen_active", 1 if img_active else 0, "AI 绘图服务是否激活")
 
     return c.render()

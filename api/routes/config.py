@@ -76,12 +76,23 @@ async def _reload_plugin_configs(bot) -> None:
             logger.exception(f"刷新插件 {plugin.name} 配置失败")
 
 
+async def _apply_runtime_and_plugin_config(bot) -> None:
+    """先刷新核心运行期组件（knowledge_store / rate_limiter），再通知插件热更新"""
+    reload_runtime = getattr(bot, "reload_runtime_services", None)
+    if callable(reload_runtime):
+        try:
+            await reload_runtime()
+        except Exception:
+            logger.exception("刷新核心运行期服务失败")
+    await _reload_plugin_configs(bot)
+
+
 def _maybe_notify_bot(reload_llm: bool = True):
     """通知 Bot 配置变更（异步执行，不阻塞 HTTP 响应）
 
     引用约定：config.reload() 会新建 AppConfig 实例，经 ConfigManager
     属性访问的组件自动取新值；但缓存了子配置对象引用的组件（如
-    LLMManager、记忆插件）必须在此显式通知刷新。
+    LLMManager、记忆插件、知识库、限流器）必须在此显式通知刷新。
     """
     try:
         bot = _get_bot()
@@ -106,7 +117,9 @@ def _maybe_notify_bot(reload_llm: bool = True):
                     ),
                     name="llm-reload",
                 )
-            spawn_background_task(_reload_plugin_configs(bot), name="plugin-config-reload")
+            spawn_background_task(
+                _apply_runtime_and_plugin_config(bot), name="runtime-and-plugin-config-reload"
+            )
     except RuntimeError:
         pass  # Bot 未运行
     except Exception:

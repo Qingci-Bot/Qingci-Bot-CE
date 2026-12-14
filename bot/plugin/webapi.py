@@ -82,6 +82,8 @@ def _build_endpoint(
         plugin = manager.get(plugin_name)
         if plugin is None:
             return JSONResponse({"detail": "插件未加载"}, status_code=404)
+        if not getattr(plugin, "enabled", True):
+            return JSONResponse({"detail": "插件已禁用"}, status_code=503)
         api = _find_api(plugin, api_path, request.method)
         if api is None:
             return JSONResponse({"detail": "插件 API 不存在"}, status_code=404)

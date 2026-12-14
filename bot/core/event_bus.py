@@ -31,40 +31,82 @@ class EventBus:
     def __init__(self):
         # event_type -> set[handler]
         self._subscribers: dict[str, set[Callable]] = {}
+        # owner -> set[(event_type, handler)]，插件卸载时批量清理防幽灵订阅
+        self._owners: dict[str, set[tuple[str, Callable]]] = {}
         self._lock = asyncio.Lock()  # 异步路径锁（publish/unsubscribe）
         self._thread_lock = threading.Lock()  # 同步路径锁（subscribe_sync）
 
     # ---- 订阅 ----
 
-    async def subscribe(self, event_type: str, handler: Callable) -> None:
+    async def subscribe(self, event_type: str, handler: Callable, *, owner: str = "") -> None:
         """订阅事件。handler 可为 sync/async callable，接收 (event_type, data)
 
         Args:
             event_type: 事件类型，订阅 "*" 接收所有事件
             handler: async (event_type: str, data: dict) -> None
+            owner: 可选归属标识（如插件名），用于在卸载时批量退订
         """
         if not event_type:
             raise ValueError("事件类型不能为空")
         async with self._lock:
             self._subscribers.setdefault(event_type, set()).add(handler)
+            if owner:
+                self._owners.setdefault(owner, set()).add((event_type, handler))
 
-    def subscribe_sync(self, event_type: str, handler: Callable) -> None:
+    def subscribe_sync(self, event_type: str, handler: Callable, *, owner: str = "") -> None:
         """同步订阅（兼容非 async 上下文；线程锁保护订阅集合）"""
         if not event_type:
             raise ValueError("事件类型不能为空")
         with self._thread_lock:
             self._subscribers.setdefault(event_type, set()).add(handler)
+            if owner:
+                self._owners.setdefault(owner, set()).add((event_type, handler))
 
     async def unsubscribe(self, event_type: str, handler: Callable) -> bool:
         """取消订阅，返回是否成功"""
         async with self._lock:
             subs = self._subscribers.get(event_type)
+            removed = False
             if subs and handler in subs:
                 subs.discard(handler)
                 if not subs:
                     self._subscribers.pop(event_type, None)
-                return True
-            return False
+                removed = True
+            for owner_name in list(self._owners):
+                pairs = self._owners[owner_name]
+                if (event_type, handler) in pairs:
+                    pairs.discard((event_type, handler))
+                    if not pairs:
+                        self._owners.pop(owner_name, None)
+            return removed
+
+    async def unsubscribe_by_owner(self, owner: str) -> int:
+        """按归属标识批量取消订阅，返回清理的订阅条数"""
+        if not owner:
+            return 0
+        async with self._lock:
+            return self._remove_owner_unlocked(owner)
+
+    def unsubscribe_by_owner_sync(self, owner: str) -> int:
+        """同步按归属标识批量取消订阅，返回清理的订阅条数"""
+        if not owner:
+            return 0
+        with self._thread_lock:
+            return self._remove_owner_unlocked(owner)
+
+    def _remove_owner_unlocked(self, owner: str) -> int:
+        pairs = self._owners.pop(owner, None)
+        if not pairs:
+            return 0
+        count = 0
+        for event_type, handler in pairs:
+            subs = self._subscribers.get(event_type)
+            if subs and handler in subs:
+                subs.discard(handler)
+                if not subs:
+                    self._subscribers.pop(event_type, None)
+                count += 1
+        return count
 
     # ---- 发布 ----
 
@@ -105,3 +147,4 @@ class EventBus:
         """清空所有订阅"""
         async with self._lock:
             self._subscribers.clear()
+            self._owners.clear()

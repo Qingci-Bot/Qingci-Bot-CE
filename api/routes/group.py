@@ -112,11 +112,22 @@ async def update_group_config(group_id: int, payload: GroupConfigUpdate, request
         logger.exception(f"更新群配置失败: group_id={group_id}")
         raise HTTPException(status_code=500, detail="更新群配置失败，详见服务端日志") from None
 
-    # 失效 chat 插件的群配置缓存，使变更立即生效
+    # 优先经 EventBus 通知 chat 插件失效群配置缓存，无订阅者时回退直调
     try:
-        from bot.plugin.builtin.chat import invalidate_group_config_cache
+        notified = False
+        event_bus = getattr(bot, "event_bus", None)
+        if event_bus is not None and event_bus.has_subscribers("group.config_changed"):
+            await event_bus.publish(
+                "group.config_changed",
+                group_id=group_id,
+                enabled=enabled,
+                trigger_mode=trigger_mode,
+            )
+            notified = True
+        if not notified:
+            from bot.plugin.builtin.chat import invalidate_group_config_cache
 
-        invalidate_group_config_cache(group_id)
+            invalidate_group_config_cache(group_id)
     except Exception:
         logger.exception("失效群配置缓存失败")
 
@@ -144,11 +155,17 @@ async def delete_group_config(group_id: int, request: Request):
     if not deleted:
         raise HTTPException(status_code=404, detail="群配置不存在")
 
-    # 失效 chat 插件的群配置缓存，使删除立即生效
+    # 优先经 EventBus 通知 chat 插件失效群配置缓存，无订阅者时回退直调
     try:
-        from bot.plugin.builtin.chat import invalidate_group_config_cache
+        notified = False
+        event_bus = getattr(bot, "event_bus", None)
+        if event_bus is not None and event_bus.has_subscribers("group.config_changed"):
+            await event_bus.publish("group.config_changed", group_id=group_id, deleted=True)
+            notified = True
+        if not notified:
+            from bot.plugin.builtin.chat import invalidate_group_config_cache
 
-        invalidate_group_config_cache(group_id)
+            invalidate_group_config_cache(group_id)
     except Exception:
         logger.exception("失效群配置缓存失败")
 

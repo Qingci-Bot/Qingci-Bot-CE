@@ -272,3 +272,33 @@ async def test_rag_keeps_persona():
     assert "参考资料" in prompt
     assert PERSONA in prompt, "RAG 命中后人设被丢掉了"
     assert "能力边界" in prompt
+
+
+def test_capability_reflects_rag_voice_and_imagegen_states():
+    """能力边界需真实汇报 RAG / 语音 / 绘图启用状态（含插件被禁用的情况）"""
+    bot = _fake_bot()
+    bot.config.rag.enabled = True
+    bot.knowledge_store = object()
+    bot.config.voice.enabled = True
+    bot.config.voice.tts.enabled = True
+    bot.config.image.enabled = True
+
+    plugins = {
+        "knowledge": SimpleNamespace(enabled=True),
+        "voice": SimpleNamespace(enabled=True),
+        "imagegen": SimpleNamespace(enabled=True),
+    }
+    bot.plugin_manager.get = lambda name: plugins.get(name)
+
+    text_on = build_capability_prompt(bot, llm=SimpleNamespace(tool_registry=bot._registry))
+    assert "知识库（RAG）：已启用" in text_on
+    assert "语音收发：已启用" in text_on
+    assert "AI 绘图：已启用" in text_on
+
+    plugins["voice"].enabled = False
+    plugins["imagegen"].enabled = False
+    bot.config.rag.enabled = False
+    text_off = build_capability_prompt(bot, llm=SimpleNamespace(tool_registry=bot._registry))
+    assert "知识库（RAG）：未启用" in text_off
+    assert "语音收发：未启用" in text_off
+    assert "AI 绘图：未启用" in text_off

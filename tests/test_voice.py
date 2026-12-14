@@ -404,3 +404,44 @@ async def test_chat_plugin_voice_roundtrip_and_fallback(monkeypatch):
     cfg.voice.max_tts_chars = 5
     long_reply = await plugin._handle_chat(ctx)
     assert long_reply == "你好，收到你的语音啦！"
+
+
+@pytest.mark.asyncio
+async def test_voice_plugin_disable_stops_chat_voice_and_publishes_event(bot, monkeypatch):
+    """禁用 voice 插件时同步停用 chat 语音收发，启用时导出服务并发布 voice.synthesized"""
+    await bot.plugin_manager.load_builtin(bot)
+    voice_plugin = bot.plugin_manager.get("voice")
+    chat_plugin = bot.plugin_manager.get("chat")
+    assert voice_plugin is not None and chat_plugin is not None
+
+    bot.config.voice.enabled = True
+    bot.config.voice.tts.enabled = True
+
+    events: list[tuple[str, dict]] = []
+
+    async def _on_synth(evt: str, data: dict) -> None:
+        events.append((evt, data))
+
+    await bot.event_bus.subscribe("voice.synthesized", _on_synth)
+
+    monkeypatch.setattr(
+        VoiceService,
+        "synthesize_for_platform",
+        AsyncMock(return_value=(b"\x02#!SILK_V3fake", "silk")),
+    )
+    exports = voice_plugin.get_exports("voice")
+    assert exports is not None
+    audio_bytes, fmt = await exports["synthesize"]("你好", "qq")
+    assert fmt == "silk" and len(audio_bytes) > 0
+    assert events and events[-1][0] == "voice.synthesized"
+
+    # 禁用 voice 插件后，chat_trigger 不再接管纯语音消息
+    await bot.plugin_manager.disable("voice")
+    ctx_voice_only = MatcherContext(
+        message_type="private",
+        user_id=1001,
+        plain_text="",
+        segments=[{"type": "voice", "data": {"wav_url": "https://qq.example/a.wav"}}],
+        platform="qq",
+    )
+    assert await chat_trigger().check(bot, {}, ctx_voice_only) is False
