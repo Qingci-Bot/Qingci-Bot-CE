@@ -70,7 +70,7 @@ render = [
 voice = [
     "edge-tts>=7.0,<8",
     "pilk>=0.2.4,<1",
-    "av>=13.0,<17",
+    "av>=13.0,<19",
 ]
 test = [
     "pytest>=8.0",
