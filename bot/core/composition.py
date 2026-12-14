@@ -46,6 +46,41 @@ if TYPE_CHECKING:
     from .bot import QingciBot
 
 
+def build_rate_limiter(config: ConfigManager) -> RateLimiter | None:
+    """按当前配置构造限流器（rate_limit.enabled=False 时返回 None）"""
+    rl_cfg = getattr(config, "rate_limit", None)
+    if rl_cfg is not None and rl_cfg.enabled:
+        return RateLimiter(
+            daily_limit=rl_cfg.daily_limit,
+            cooldown_seconds=rl_cfg.cooldown_seconds,
+        )
+    return None
+
+
+def build_knowledge_store(config: ConfigManager) -> KnowledgeStore | None:
+    """按当前配置构造知识库存储（rag.enabled=False 时返回 None）"""
+    rag_cfg = getattr(config, "rag", None)
+    if rag_cfg is None or not rag_cfg.enabled:
+        return None
+    knowledge_dir = Path(rag_cfg.knowledge_dir)
+    if not knowledge_dir.is_absolute():
+        if knowledge_dir.parts and knowledge_dir.parts[0] == "data":
+            knowledge_dir = Path(*knowledge_dir.parts[1:])
+        knowledge_dir = data_root() / knowledge_dir
+    llm_cfg = config.llm
+    return KnowledgeStore(
+        root=knowledge_dir,
+        mode=rag_cfg.mode,
+        chunk_size=rag_cfg.chunk_size,
+        chunk_overlap=rag_cfg.chunk_overlap,
+        top_k=rag_cfg.top_k,
+        embedding_model=rag_cfg.embedding_model,
+        embedding_api_url=rag_cfg.embedding_api_url or llm_cfg.api_url,
+        embedding_api_key=rag_cfg.embedding_api_key or llm_cfg.api_key,
+        collection_name=rag_cfg.collection_name,
+    )
+
+
 def assemble_bot(bot: "QingciBot") -> None:
     """装配 QingciBot 的全部组件并注册到 DI 容器（仅 __init__ 调用一次）"""
     from ..plugin.abi import log_sdk_abi_status
@@ -114,13 +149,7 @@ def assemble_bot(bot: "QingciBot") -> None:
     # ---- 功能增强组件 ----
     # 限流器实例（rate_limit.enabled 时创建；创建于核心层，
     # 不再依赖某个内置插件，避免插件缺失时限流静默失效）
-    rl_cfg = getattr(config, "rate_limit", None)
-    bot.rate_limiter = None
-    if rl_cfg is not None and rl_cfg.enabled:
-        bot.rate_limiter = RateLimiter(
-            daily_limit=rl_cfg.daily_limit,
-            cooldown_seconds=rl_cfg.cooldown_seconds,
-        )
+    bot.rate_limiter = build_rate_limiter(config)
     # 定时任务调度器（start/stop 中启动与关闭）
     bot.scheduler = BotScheduler()
     # 插件开发期自动热重载监听器（hot_reload.enabled 时 start 中启动，stop 中关闭）
@@ -134,26 +163,7 @@ def assemble_bot(bot: "QingciBot") -> None:
     register_event_tools(bot.tool_registry, bot.event_buffer)
     bot.llm.set_tool_registry(bot.tool_registry)
     # 知识库（rag.enabled 时创建，未启用时为 None）
-    bot.knowledge_store = None
-    if config.rag.enabled:
-        rag_cfg = config.rag
-        knowledge_dir = Path(rag_cfg.knowledge_dir)
-        if not knowledge_dir.is_absolute():
-            if knowledge_dir.parts and knowledge_dir.parts[0] == "data":
-                knowledge_dir = Path(*knowledge_dir.parts[1:])
-            knowledge_dir = data_root() / knowledge_dir
-        llm_cfg = config.llm
-        bot.knowledge_store = KnowledgeStore(
-            root=knowledge_dir,
-            mode=rag_cfg.mode,
-            chunk_size=rag_cfg.chunk_size,
-            chunk_overlap=rag_cfg.chunk_overlap,
-            top_k=rag_cfg.top_k,
-            embedding_model=rag_cfg.embedding_model,
-            embedding_api_url=rag_cfg.embedding_api_url or llm_cfg.api_url,
-            embedding_api_key=rag_cfg.embedding_api_key or llm_cfg.api_key,
-            collection_name=rag_cfg.collection_name,
-        )
+    bot.knowledge_store = build_knowledge_store(config)
     # 敏感词过滤器：词库路径解析到 data_root() 下（去掉冗余的 data/ 前缀，避免拼出 data/data/）
     # （enabled 开关由拦截逻辑判断，此处仅构造）
     words_file = Path(config.filter.words_file)

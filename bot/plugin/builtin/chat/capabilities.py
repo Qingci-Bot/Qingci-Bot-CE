@@ -125,6 +125,17 @@ def _trigger_hint(bot: Any) -> str:
     }.get(mode, mode)
 
 
+def _plugin_enabled(bot: Any, name: str) -> bool:
+    """插件未加载或无 plugin_manager.get 时视作可用；已加载时以启停状态为准"""
+    manager = getattr(bot, "plugin_manager", None)
+    if manager is None or not hasattr(manager, "get"):
+        return True
+    plugin = manager.get(name)
+    if plugin is None:
+        return True
+    return bool(getattr(plugin, "enabled", True))
+
+
 def build_capability_prompt(bot: Any, *, llm: Any = None) -> str:
     """按框架的实际装配生成「能力边界」段（不含则返回空串）"""
     if bot is None:
@@ -173,6 +184,50 @@ def build_capability_prompt(bot: Any, *, llm: Any = None) -> str:
             )
         else:
             lines.append("- 长期记忆：未启用（仅保留当前会话窗口上下文，不跨会话保存）")
+
+    app_cfg = getattr(bot, "config", None)
+    rag_cfg = getattr(app_cfg, "rag", None) if app_cfg is not None else None
+    if rag_cfg is not None:
+        rag_on = (
+            bool(getattr(rag_cfg, "enabled", False))
+            and getattr(bot, "knowledge_store", None) is not None
+            and _plugin_enabled(bot, "knowledge")
+        )
+        if rag_on:
+            lines.append(
+                "- 知识库（RAG）：已启用（对话时自动检索参考资料，也可通过 kb_search 工具主动查询）"
+            )
+        else:
+            lines.append("- 知识库（RAG）：未启用")
+
+    voice_cfg = getattr(app_cfg, "voice", None) if app_cfg is not None else None
+    if voice_cfg is not None:
+        stt_on = bool(getattr(getattr(voice_cfg, "stt", None), "enabled", False))
+        tts_on = bool(getattr(getattr(voice_cfg, "tts", None), "enabled", False))
+        voice_on = (
+            bool(getattr(voice_cfg, "enabled", False))
+            and _plugin_enabled(bot, "voice")
+            and (stt_on or tts_on)
+        )
+        if voice_on:
+            details: list[str] = []
+            if stt_on:
+                details.append("语音识别")
+            if tts_on:
+                details.append("语音回复 /tts")
+            lines.append(f"- 语音收发：已启用（{'、'.join(details)}）")
+        else:
+            lines.append("- 语音收发：未启用")
+
+    image_cfg = getattr(app_cfg, "image", None) if app_cfg is not None else None
+    if image_cfg is not None:
+        image_on = bool(getattr(image_cfg, "enabled", False)) and _plugin_enabled(bot, "imagegen")
+        if image_on:
+            lines.append(
+                "- AI 绘图：已启用（用户可用 /image 命令，或由你调用 image_generate 工具生成）"
+            )
+        else:
+            lines.append("- AI 绘图：未启用（不要承诺帮用户生成图片）")
 
     lines.append(f"- 明确做不到：{_CANNOT_DO}")
     return "\n".join(lines)

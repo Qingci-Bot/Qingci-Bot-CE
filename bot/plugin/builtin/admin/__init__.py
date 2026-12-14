@@ -116,6 +116,10 @@ class AdminPlugin(PluginBase):
     async def on_unload(self):
         logger.info("管理插件已卸载")
 
+    async def on_config_update(self) -> None:
+        """配置更新后清空 LLM 探测缓存，确保 /status 立即反映最新配置"""
+        self._llm_check_cache = (False, 0.0)
+
     # ============ Matcher handlers ============
 
     async def _cmd_clear(self, ctx: MatcherContext) -> str:
@@ -144,8 +148,50 @@ class AdminPlugin(PluginBase):
         mem_line = await self._memory_status_line()
         if mem_line:
             lines.append(mem_line)
+        lines.extend(self._capability_status_lines())
         lines.append(f"  消息记录: {msg_count} 条")
         return "\n".join(lines)
+
+    def _capability_status_lines(self) -> list[str]:
+        """汇总已启用能力插件状态行（未启用或未加载时省略，避免普通实例噪音）"""
+        pm = getattr(self.bot, "plugin_manager", None) if self.bot is not None else None
+        if pm is None or not hasattr(pm, "get"):
+            return []
+        lines: list[str] = []
+
+        def _summary(name: str) -> dict | None:
+            p = pm.get(name)
+            fn = getattr(p, "get_status_summary", None) if p is not None else None
+            if callable(fn):
+                try:
+                    res = fn()
+                    return res if isinstance(res, dict) else None
+                except Exception:
+                    logger.debug(f"查询插件 {name} 状态失败", exc_info=True)
+            return None
+
+        kb = _summary("knowledge")
+        if kb and kb.get("active"):
+            lines.append(
+                f"  知识库: 已启用（{kb.get('mode', 'keyword')}，"
+                f"{kb.get('documents', 0)} 篇 / {kb.get('chunks', 0)} 块）"
+            )
+
+        voice = _summary("voice")
+        if voice and voice.get("active"):
+            parts: list[str] = []
+            if voice.get("stt_enabled"):
+                parts.append("STT")
+            if voice.get("tts_enabled"):
+                parts.append(f"TTS/{voice.get('tts_provider', 'edge')}")
+            detail = " + ".join(parts) if parts else "已开启"
+            lines.append(f"  语音服务: 已启用（{detail}）")
+
+        img = _summary("imagegen")
+        if img and img.get("active"):
+            lines.append(f"  AI 绘图: 已启用（{img.get('model', 'dall-e-3')}）")
+
+        return lines
 
     async def _memory_status_line(self) -> str:
         """汇总记忆服务状态（非兜底时展示全局统计）"""
@@ -349,12 +395,21 @@ class AdminPlugin(PluginBase):
             except Exception:
                 logger.exception(f"保存群配置失败: group_id={ctx.group_id}")
                 return "保存群配置失败，请稍后再试。"
-        # 失效 chat 插件的群配置缓存，使变更立即生效
-        # 注意是 `..chat`（builtin 下的兄弟包），写成 `.chat` 会去找
-        # bot.plugin.builtin.admin.chat——不存在的模块，`/group` 直接 ImportError
-        from ..chat import invalidate_group_config_cache
+        # 优先经 EventBus 通知 chat 插件失效缓存，解耦跨插件模块强导入
+        gid = _group_id_int(ctx.group_id)
+        notified = False
+        if self.event_bus is not None and self.event_bus.has_subscribers("group.config_changed"):
+            await self.event_bus.publish(
+                "group.config_changed",
+                group_id=gid,
+                enabled=enabled,
+                trigger_mode=trigger_mode,
+            )
+            notified = True
+        if not notified:
+            from ..chat import invalidate_group_config_cache
 
-        invalidate_group_config_cache(_group_id_int(ctx.group_id))
+            invalidate_group_config_cache(gid)
         return f"本群 Bot 已{'开启' if enabled else '关闭'}。"
 
     async def _save_config_async(self):

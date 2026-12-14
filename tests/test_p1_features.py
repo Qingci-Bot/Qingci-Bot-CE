@@ -113,3 +113,40 @@ async def test_config_schema_generated(bot):
     assert props["greeting"] == {"default": "你好", "title": "Greeting", "type": "string"}
     assert props["retries"]["type"] == "integer"
     assert props["verbose"]["type"] == "boolean"
+
+
+async def test_event_bus_owner_unsubscribed_on_unload(bot):
+    """通过 owner 订阅的事件应在插件卸载时自动退订，避免热重载幽灵订阅"""
+    received: list[dict] = []
+
+    async def _handler(_evt: str, data: dict) -> None:
+        received.append(data)
+
+    await bot.load_plugin("plugin_pkg.p1_plugin")
+    await bot.event_bus.subscribe("custom.evt", _handler, owner="p1")
+    await bot.event_bus.publish("custom.evt", n=1)
+    assert len(received) == 1
+
+    await bot.plugin_manager.unload("p1")
+    await bot.event_bus.publish("custom.evt", n=2)
+    assert len(received) == 1
+
+
+async def test_disable_and_enable_govern_llm_tools_and_scheduler(bot):
+    """disable/enable 联动暂撤与恢复 @llm_tool 及调度器定时任务"""
+    from bot.core.scheduler import BotScheduler
+
+    bot.scheduler = BotScheduler()
+    await bot.load_plugin("plugin_pkg.p1_plugin")
+    assert bot.tool_registry.has("p1_tool_add") is True
+
+    bot.scheduler.add_job(lambda: None, trigger="interval", job_id="tick", owner="p1", seconds=60)
+    assert any(j.id == "p1:tick" for j in bot.scheduler.get_jobs())
+
+    await bot.plugin_manager.disable("p1")
+    assert bot.tool_registry.has("p1_tool_add") is False
+    assert not any(j.id == "p1:tick" for j in bot.scheduler.get_jobs())
+
+    await bot.plugin_manager.enable("p1")
+    assert bot.tool_registry.has("p1_tool_add") is True
+    assert any(j.id == "p1:tick" for j in bot.scheduler.get_jobs())

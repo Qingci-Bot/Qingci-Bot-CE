@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>知识库管理 · Qingci-Bot CE</title>
+<style>
+  :root {
+    --bg: #0b0f1a;
+    --bg-soft: #101728;
+    --panel: rgba(16, 23, 40, 0.85);
+    --border: rgba(148, 163, 184, 0.18);
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-mute: #64748b;
+    --cyan: #38bdf8;
+    --gold: #fbbf24;
+    --green: #34d399;
+    --red: #f87171;
+    --blue-bg: rgba(56, 189, 248, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  }
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-soft);
+  }
+  .brand h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .brand span { font-size: 11px; color: var(--text-mute); }
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-dim);
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px 10px;
+  }
+  .chip b { color: var(--text); }
+  .btn {
+    border: 1px solid var(--border);
+    background: rgba(15, 23, 42, 0.8);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary { background: var(--blue-bg); border-color: rgba(56, 189, 248, 0.4); color: var(--cyan); }
+  .btn.danger { border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(16, 23, 40, 0.6);
+  }
+  input[type='text'], input[type='search'], textarea {
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 10px;
+    outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--cyan); }
+  .search-input { flex: 1; min-width: 200px; }
+  .notice {
+    margin: 12px 16px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    background: rgba(251, 191, 36, 0.08);
+    color: var(--gold);
+    font-size: 12px;
+    display: none;
+  }
+  .notice.show { display: block; }
+  .search-results {
+    margin: 10px 16px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    display: none;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .search-results.show { display: block; }
+  .hit { padding: 6px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-size: 12px; }
+  .hit:last-child { border-bottom: 0; }
+  .hit b { color: var(--cyan); }
+  .main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 12px;
+    padding: 12px 16px 16px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .doc-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+  }
+  .doc-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .doc-item:hover { background: rgba(148, 163, 184, 0.08); }
+  .doc-item.active { background: var(--blue-bg); color: var(--cyan); }
+  .doc-meta { font-size: 11px; color: var(--text-mute); white-space: nowrap; }
+  .editor-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    min-height: 0;
+  }
+  .editor-row { display: flex; gap: 8px; align-items: center; }
+  .editor-row input { flex: 1; }
+  .editor-area { flex: 1; min-height: 180px; resize: none; line-height: 1.55; }
+  .empty { color: var(--text-mute); font-size: 12px; padding: 18px 12px; text-align: center; }
+  .toast {
+    position: fixed; right: 16px; bottom: 16px;
+    padding: 8px 14px; border-radius: 8px;
+    background: #1e293b; border: 1px solid var(--border);
+    font-size: 12px; color: var(--text);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 720px) {
+    .main { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>知识库管理</h1>
+      <span>RAG 文档索引与检索调试</span>
+    </div>
+    <div class="stats">
+      <span class="chip">状态 <b id="st-active">-</b></span>
+      <span class="chip">模式 <b id="st-mode">-</b></span>
+      <span class="chip">文档 <b id="st-docs">0</b></span>
+      <span class="chip">分块 <b id="st-chunks">0</b></span>
+      <button class="btn primary" id="btn-new" type="button">新建文档</button>
+      <button class="btn" id="btn-reload" type="button">重新索引</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input id="q" class="search-input" type="search" placeholder="输入问题或关键词调试检索命中..." />
+    <button class="btn primary" id="btn-search" type="button">检索调试</button>
+    <button class="btn" id="btn-clear-search" type="button">清除结果</button>
+  </div>
+
+  <div class="notice" id="rag-notice">知识库当前未启用。请在配置中开启 rag.enabled 后点击重新索引或保存配置。</div>
+  <div class="search-results" id="search-results"></div>
+
+  <div class="main">
+    <section class="card">
+      <div class="card-head">
+        <span>已收录文档</span>
+        <button class="btn" id="btn-refresh" type="button">刷新</button>
+      </div>
+      <div class="doc-list" id="doc-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span id="editor-title">文档编辑</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn primary" id="btn-save" type="button">保存文档</button>
+          <button class="btn danger" id="btn-delete" type="button">删除</button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div class="editor-row">
+          <input id="doc-name" type="text" placeholder="文档名称（支持中文、字母、数字、下划线、短横线）" />
+        </div>
+        <textarea id="doc-content" class="editor-area" placeholder="输入知识库文档正文（Markdown 或纯文本）..."></textarea>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var API_BASE = '/api/plugin-web/knowledge';
+  var state = { items: [], selected: null, overwrite: false };
+
+  function apiKey() {
+    try {
+      var k = localStorage.getItem('qingci_api_key') || '';
+      if (k) return k;
+    } catch (_) {}
+    var m = new URLSearchParams(location.search);
+    return m.get('token') || '';
+  }
+
+  function req(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({}, opts.headers || {});
+    var k = apiKey();
+    if (k) headers['X-API-Key'] = k;
+    if (opts.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers })).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) {
+          throw new Error(data.detail || ('HTTP ' + r.status));
+        }
+        return data;
+      });
+    });
+  }
+
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  function renderList() {
+    var box = document.getElementById('doc-list');
+    box.innerHTML = '';
+    if (!state.items.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = '暂无知识文档，点击右上角「新建文档」开始录入';
+      box.appendChild(empty);
+      return;
+    }
+    state.items.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'doc-item' + (state.selected === item.name ? ' active' : '');
+      var title = document.createElement('span');
+      title.textContent = item.name;
+      var meta = document.createElement('span');
+      meta.className = 'doc-meta';
+      meta.textContent = (item.chunks || 0) + ' 块';
+      row.appendChild(title);
+      row.appendChild(meta);
+      row.addEventListener('click', function () { openDoc(item.name); });
+      box.appendChild(row);
+    });
+  }
+
+  function refresh() {
+    req('/list').then(function (data) {
+      document.getElementById('st-active').textContent = data.active ? '已启用' : '未启用';
+      document.getElementById('st-mode').textContent = data.mode || '-';
+      document.getElementById('st-docs').textContent = String(data.documents || 0);
+      document.getElementById('st-chunks').textContent = String(data.chunks || 0);
+      document.getElementById('rag-notice').classList.toggle('show', !data.active);
+      state.items = data.items || [];
+      renderList();
+    }).catch(function (err) {
+      toast('加载失败：' + err.message);
+    });
+  }
+
+  function openDoc(name) {
+    req('/doc?name=' + encodeURIComponent(name)).then(function (data) {
+      state.selected = data.name;
+      state.overwrite = true;
+      document.getElementById('editor-title').textContent = '编辑：' + data.name;
+      document.getElementById('doc-name').value = data.name;
+      document.getElementById('doc-content').value = data.content || '';
+      renderList();
+    }).catch(function (err) {
+      toast('读取失败：' + err.message);
+    });
+  }
+
+  function newDoc() {
+    state.selected = null;
+    state.overwrite = false;
+    document.getElementById('editor-title').textContent = '新建文档';
+    document.getElementById('doc-name').value = '';
+    document.getElementById('doc-content').value = '';
+    document.getElementById('doc-name').focus();
+    renderList();
+  }
+
+  function saveDoc() {
+    var name = document.getElementById('doc-name').value.trim();
+    var content = document.getElementById('doc-content').value;
+    if (!name || !content.trim()) {
+      toast('请填写文档名称与正文内容');
+      return;
+    }
+    req('/add', {
+      method: 'POST',
+      body: JSON.stringify({ name: name, content: content, overwrite: state.overwrite && state.selected === name })
+    }).then(function (res) {
+      state.selected = res.name;
+      state.overwrite = true;
+      toast('已保存《' + res.name + '》');
+      refresh();
+    }).catch(function (err) {
+      toast('保存失败：' + err.message);
+    });
+  }
+
+  function deleteDoc() {
+    var name = document.getElementById('doc-name').value.trim() || state.selected;
+    if (!name) {
+      toast('请先选择要删除的文档');
+      return;
+    }
+    req('/delete', {
+      method: 'POST',
+      body: JSON.stringify({ name: name })
+    }).then(function () {
+      toast('已删除《' + name + '》');
+      newDoc();
+      refresh();
+    }).catch(function (err) {
+      toast('删除失败：' + err.message);
+    });
+  }
+
+  function runSearch() {
+    var q = document.getElementById('q').value.trim();
+    var box = document.getElementById('search-results');
+    if (!q) {
+      box.classList.remove('show');
+      box.innerHTML = '';
+      return;
+    }
+    req('/search?q=' + encodeURIComponent(q) + '&top_k=5').then(function (data) {
+      box.innerHTML = '';
+      var items = data.items || [];
+      if (!items.length) {
+        var empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = '未命中相关内容';
+        box.appendChild(empty);
+      } else {
+        items.forEach(function (hit, idx) {
+          var div = document.createElement('div');
+          div.className = 'hit';
+          var head = document.createElement('b');
+          head.textContent = (idx + 1) + '. 《' + hit.source + '》 ';
+          var span = document.createElement('span');
+          span.textContent = hit.text;
+          div.appendChild(head);
+          div.appendChild(span);
+          box.appendChild(div);
+        });
+      }
+      box.classList.add('show');
+    }).catch(function (err) {
+      toast('检索失败：' + err.message);
+    });
+  }
+
+  function reloadIndex() {
+    req('/reload', { method: 'POST', body: '{}' }).then(function (res) {
+      toast('索引已重建（共 ' + (res.chunks || 0) + ' 块）');
+      refresh();
+    }).catch(function (err) {
+      toast('重建失败：' + err.message);
+    });
+  }
+
+  document.getElementById('btn-new').addEventListener('click', newDoc);
+  document.getElementById('btn-refresh').addEventListener('click', refresh);
+  document.getElementById('btn-save').addEventListener('click', saveDoc);
+  document.getElementById('btn-delete').addEventListener('click', deleteDoc);
+  document.getElementById('btn-reload').addEventListener('click', reloadIndex);
+  document.getElementById('btn-search').addEventListener('click', runSearch);
+  document.getElementById('btn-clear-search').addEventListener('click', function () {
+    document.getElementById('q').value = '';
+    document.getElementById('search-results').classList.remove('show');
+  });
+  document.getElementById('q').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') runSearch();
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>

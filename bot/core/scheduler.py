@@ -36,6 +36,8 @@ class BotScheduler:
         # 未启动时的延迟注册表：full_id -> (wrapped, trigger, trigger_args)；
         # dict 按 full_id 天然去重，替代对 APScheduler 私有属性 _pending_jobs 的直接操作
         self._deferred: dict[str, tuple] = {}
+        # 调度器尚未启动时被暂停的延迟任务：full_id -> (wrapped, trigger, trigger_args)
+        self._paused_deferred: dict[str, tuple] = {}
 
     # ============ 生命周期（幂等） ============
 
@@ -135,6 +137,8 @@ class BotScheduler:
         if not self._scheduler.running:
             for fid in [fid for fid in self._deferred if _match(fid)]:
                 del self._deferred[fid]
+            for fid in [fid for fid in self._paused_deferred if _match(fid)]:
+                del self._paused_deferred[fid]
         for job in list(self._scheduler.get_jobs()):
             if _match(job.id):
                 try:
@@ -142,6 +146,49 @@ class BotScheduler:
                     logger.info(f"已移除定时任务: {job.id}")
                 except Exception:
                     logger.exception(f"移除定时任务失败: {job.id}")
+
+    @staticmethod
+    def _matches_owner_for_pause(job_id: str, owner: str) -> bool:
+        """判断 job_id 是否属于指定 owner（含 owner@<id> 实例级任务）"""
+        return job_id == owner or job_id.startswith(f"{owner}:") or job_id.startswith(f"{owner}@")
+
+    def pause_jobs_by_owner(self, owner: str) -> int:
+        """暂停指定 owner 名下全部任务（插件禁用时调用），返回暂停数"""
+        count = 0
+        if not self._scheduler.running:
+            for fid in [fid for fid in self._deferred if self._matches_owner_for_pause(fid, owner)]:
+                self._paused_deferred[fid] = self._deferred.pop(fid)
+                count += 1
+            return count
+        for job in list(self._scheduler.get_jobs()):
+            if self._matches_owner_for_pause(job.id, owner):
+                try:
+                    job.pause()
+                    count += 1
+                    logger.info(f"已暂停定时任务: {job.id}")
+                except Exception:
+                    logger.exception(f"暂停定时任务失败: {job.id}")
+        return count
+
+    def resume_jobs_by_owner(self, owner: str) -> int:
+        """恢复指定 owner 名下全部任务（插件启用时调用），返回恢复数"""
+        count = 0
+        if not self._scheduler.running:
+            for fid in [
+                fid for fid in self._paused_deferred if self._matches_owner_for_pause(fid, owner)
+            ]:
+                self._deferred[fid] = self._paused_deferred.pop(fid)
+                count += 1
+            return count
+        for job in list(self._scheduler.get_jobs()):
+            if self._matches_owner_for_pause(job.id, owner):
+                try:
+                    job.resume()
+                    count += 1
+                    logger.info(f"已恢复定时任务: {job.id}")
+                except Exception:
+                    logger.exception(f"恢复定时任务失败: {job.id}")
+        return count
 
     def get_jobs(self) -> list:
         """列出当前全部任务

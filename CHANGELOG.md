@@ -5,6 +5,36 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.24.0-beta3] - 2026-12-14（预发布：全插件与框架联动性全面升级）
+
+第三个 `1.24.0` Beta 预发布版，系统性补齐框架插件生命周期治理与配置热更新底座，并完成 `knowledge`、`imagegen`、`voice`、`chat`、`admin` 全内置插件与可观测性、开发模板的联动升级，自 `1.24.0-beta2` 升级无需修改配置文件。
+
+### Added
+
+- **框架级生命周期与热更新底座（[event_bus.py](bot/core/event_bus.py) / [scheduler.py](bot/core/scheduler.py) / [manager.py](bot/plugin/manager.py)）**：
+  - `EventBus.subscribe()` / `subscribe_sync()` 新增 `owner` 归属标记与 `unsubscribe_by_owner()`，插件卸载时自动批量退订防止幽灵回调
+  - `BotScheduler` 新增按插件归属暂停/恢复定时任务（`pause_jobs_by_owner` / `resume_jobs_by_owner`），`PluginManager.disable()` / `enable()` 同步暂停恢复调度任务并暂撤/恢复 `@llm_tool` 工具；禁用插件的 Web API 统一返回 `503`（[webapi.py](bot/plugin/webapi.py)）
+  - 新增 `QingciBot.reload_runtime_services()`（[bot.py](bot/core/bot.py) / [composition.py](bot/core/composition.py)），全局配置变更时自动热重建 `knowledge_store` 与 `rate_limiter` 并广播 `rag.reloaded` 事件，不再需要重启 Bot
+- **知识库插件全套深度联动（[knowledge](bot/plugin/builtin/knowledge/__init__.py) / [index.html](bot/plugin/builtin/knowledge/web/index.html)）**：
+  - 新增 `kb_search` LLM Function Calling 工具、`search` / `add_document` / `remove_document` / `list_documents` / `reload` / `stats` 跨插件服务导出，以及 `knowledge.*` 事件总线通知
+  - 新增「知识库管理」插件 Web 管理页与 7 个插件 Web API（含文档列表、原文读取与路径穿越防御、增删/覆盖、检索调试、重建索引），同步纳入 [qingci-bot-ce.spec](qingci-bot-ce.spec) 打包清单
+- **AI 绘图与语音插件深度联动（[imagegen](bot/plugin/builtin/imagegen/__init__.py) / [voice](bot/plugin/builtin/voice/__init__.py)）**：
+  - `imagegen` 新增受 `image.enabled` 与插件启停门控的 `image_generate` 对话工具（禁止向 LLM 上下文注入原始 `base64://` 数据）、`generate` / `is_enabled` / `status` 服务导出与 `imagegen.generated` 事件
+  - `voice` 导出 `synthesize` / `transcribe` / `list_voices` / `status` 并发布 `voice.synthesized` 事件；`chat` 插件校验 `voice` 插件启停状态，禁用 `voice` 时同步停用对话语音收发
+- **统一可观测性与插件模板升级**：
+  - `bot.get_status()` 新增 `capabilities` 汇总；`/status` 管理命令输出已启用的知识库 / 语音 / 绘图状态行；Prometheus 端点导出 `qingci_bot_plugins_disabled` 与 `rag` / `voice` / `imagegen` 内存指标（零 DB 查询）
+  - 升级插件开发模板（[plugins/\_template/\_\_init\_\_.py](plugins/_template/__init__.py)），示范 `Config` Schema、热重载安全工具注销、`on_config_update` / `on_disable` / `on_enable`、`export()` 与 `EventBus` 归属订阅
+
+### Changed
+
+- **消除跨插件群配置缓存硬耦合（[chat](bot/plugin/builtin/chat/__init__.py) / [admin](bot/plugin/builtin/admin/__init__.py) / [group.py](api/routes/group.py)）**：`chat` 订阅 `group.config_changed` 事件失效群缓存，`/group` 命令与群配置 API 优先走 `EventBus` 广播（无订阅者时回退）；`admin.on_config_update()` 自动刷新 LLM 探测缓存
+- **能力提示词如实反映系统装配（[capabilities.py](bot/plugin/builtin/chat/capabilities.py)）**：动态注入知识库（RAG）、语音收发与 AI 绘图的真实启停状态
+
+### Fixed
+
+- **修复 ChatLab 在 `chat` 插件禁用时的越权调用**：[api/server.py](api/server.py) 在复用 `chat.build_system_prompt()` 前检查插件启用状态
+- **修复模板插件热重载工具重名冲突**：`plugins/_template/__init__.py` 为手动注册的工具补齐 `replace=True` 与按 `handler` 校验注销
+
 ## \[1.24.0-beta2] - 2026-12-13（预发布：记忆插件与系统全链路联动优化）
 
 第二个 `1.24.0` Beta 预发布版，全面打通内置 `memory` 记忆插件与框架、LLM 工具调用、事件总线、插件配置、可观测指标、记忆星图及 ChatLab 对话调试台的双向联动，自 `1.24.0-beta1` 升级无需修改配置文件。

@@ -138,6 +138,9 @@ class QingciBot:
         # 由 _attach_api_hooks 绑定到当前平台适配器实例——_rebuild_platforms
         # 会新建适配器实例，仅绑实例不记名单的话，重启（stop+start）后钩子丢失
         self._api_hooks: list[Any] = []
+        self._rate_limiter_cleanup_task: asyncio.Task[Any] | None = None
+        self._rag_signature: tuple[Any, ...] | None = self._compute_rag_signature()
+        self._rate_limit_signature: tuple[Any, ...] | None = self._compute_rate_limit_signature()
 
     # ============ 生命周期 ============
 
@@ -257,8 +260,10 @@ class QingciBot:
         self._spawn_background_task(self.html_renderer.probe(), name="html-render-probe")
 
         # 定期清理限流器过期条目（RateLimiter._data 无自动淘汰，防内存缓慢增长）
-        if self.rate_limiter is not None:
-            self._spawn_background_task(
+        if self.rate_limiter is not None and (
+            self._rate_limiter_cleanup_task is None or self._rate_limiter_cleanup_task.done()
+        ):
+            self._rate_limiter_cleanup_task = self._spawn_background_task(
                 self._rate_limiter_cleanup_loop(), name="rate-limiter-cleanup"
             )
 
@@ -773,6 +778,73 @@ class QingciBot:
         )
         return False
 
+    def _compute_rag_signature(self) -> tuple[Any, ...]:
+        rag_cfg = getattr(self.config, "rag", None)
+        llm_cfg = getattr(self.config, "llm", None)
+        if rag_cfg is None:
+            return (False,)
+        return (
+            bool(rag_cfg.enabled),
+            rag_cfg.mode,
+            str(rag_cfg.knowledge_dir),
+            rag_cfg.chunk_size,
+            rag_cfg.chunk_overlap,
+            rag_cfg.top_k,
+            rag_cfg.embedding_model,
+            rag_cfg.embedding_api_url or (llm_cfg.api_url if llm_cfg else ""),
+            rag_cfg.embedding_api_key or (llm_cfg.api_key if llm_cfg else ""),
+            rag_cfg.collection_name,
+        )
+
+    def _compute_rate_limit_signature(self) -> tuple[Any, ...]:
+        rl_cfg = getattr(self.config, "rate_limit", None)
+        if rl_cfg is None:
+            return (False,)
+        return (bool(rl_cfg.enabled), rl_cfg.daily_limit, rl_cfg.cooldown_seconds)
+
+    async def reload_runtime_services(self) -> None:
+        """按最新配置热刷新核心运行期组件（知识库、限流器）"""
+        from .composition import build_knowledge_store, build_rate_limiter
+
+        # 1. RAG 知识库热刷新
+        rag_sig = self._compute_rag_signature()
+        rag_enabled = bool(rag_sig[0])
+        if rag_sig != self._rag_signature or rag_enabled != (self.knowledge_store is not None):
+            new_store = build_knowledge_store(self.config)
+            if new_store is not None:
+                await new_store.reload_async()
+            self.knowledge_store = new_store
+            self._rag_signature = rag_sig
+            for plugin in list(self.plugin_manager.plugins.values()):
+                plugin.knowledge_store = new_store
+            if self.event_bus is not None:
+                await self.event_bus.publish("rag.reloaded", enabled=new_store is not None)
+            logger.info(
+                "知识库运行期已热刷新: %s",
+                f"enabled ({new_store.mode})" if new_store is not None else "disabled",
+            )
+
+        # 2. 限流器热刷新
+        rl_sig = self._compute_rate_limit_signature()
+        rl_enabled = bool(rl_sig[0])
+        if rl_sig != self._rate_limit_signature or rl_enabled != (self.rate_limiter is not None):
+            prev = self.rate_limiter
+            self.rate_limiter = build_rate_limiter(self.config)
+            self._rate_limit_signature = rl_sig
+            if (
+                prev is None
+                and self.rate_limiter is not None
+                and self._running
+                and (
+                    self._rate_limiter_cleanup_task is None
+                    or self._rate_limiter_cleanup_task.done()
+                )
+            ):
+                self._rate_limiter_cleanup_task = self._spawn_background_task(
+                    self._rate_limiter_cleanup_loop(), name="rate-limiter-cleanup"
+                )
+            logger.info("限流器运行期已热刷新: enabled=%s", self.rate_limiter is not None)
+
     async def _rate_limiter_cleanup_loop(self) -> None:
         """周期清理限流器过期条目（每小时；随 stop() 置 _running=False 退出）"""
         while self._running:
@@ -897,6 +969,83 @@ class QingciBot:
     def is_running(self) -> bool:
         return self._running
 
+    def _collect_capabilities_status(self) -> dict[str, Any]:
+        """汇总内置能力插件运行摘要（纯内存读取，零 DB 查询）"""
+        pm = getattr(self, "plugin_manager", None)
+
+        def _plugin_summary(name: str) -> dict[str, Any] | None:
+            if pm is None or not hasattr(pm, "get"):
+                return None
+            plugin = pm.get(name)
+            fn = getattr(plugin, "get_status_summary", None) if plugin is not None else None
+            if callable(fn):
+                try:
+                    res = fn()
+                    if isinstance(res, dict):
+                        return res
+                except Exception:
+                    logger.debug(f"读取插件 {name} 状态摘要失败", exc_info=True)
+            return None
+
+        knowledge_st = _plugin_summary("knowledge")
+        if knowledge_st is None:
+            store = getattr(self, "knowledge_store", None)
+            rag_cfg = getattr(self.config, "rag", None)
+            knowledge_st = {
+                "enabled": bool(getattr(rag_cfg, "enabled", False)),
+                "active": bool(getattr(rag_cfg, "enabled", False) and store is not None),
+                "mode": str(
+                    getattr(store, "mode", "disabled") if store is not None else "disabled"
+                ),
+                "documents": len(store.list_documents()) if store is not None else 0,
+                "chunks": int(getattr(store, "chunk_count", 0) or 0) if store is not None else 0,
+            }
+
+        voice_st = _plugin_summary("voice")
+        if voice_st is None:
+            v_cfg = getattr(self.config, "voice", None)
+            stt_on = bool(
+                v_cfg is not None and getattr(getattr(v_cfg, "stt", None), "enabled", False)
+            )
+            tts_cfg = getattr(v_cfg, "tts", None) if v_cfg is not None else None
+            tts_on = bool(tts_cfg is not None and getattr(tts_cfg, "enabled", False))
+            v_enabled = bool(v_cfg is not None and getattr(v_cfg, "enabled", False))
+            voice_st = {
+                "enabled": v_enabled,
+                "active": bool(v_enabled and (stt_on or tts_on)),
+                "stt_enabled": bool(v_enabled and stt_on),
+                "tts_enabled": bool(v_enabled and tts_on),
+                "tts_provider": str(getattr(tts_cfg, "provider", "edge") or "edge"),
+                "reply_mode": str(getattr(v_cfg, "reply_mode", "off") or "off"),
+            }
+
+        image_st = _plugin_summary("imagegen")
+        if image_st is None:
+            img_cfg = getattr(self.config, "image", None)
+            img_on = bool(img_cfg is not None and getattr(img_cfg, "enabled", False))
+            image_st = {
+                "enabled": img_on,
+                "active": img_on,
+                "model": str(getattr(img_cfg, "model", "") or "dall-e-3")
+                if img_cfg
+                else "dall-e-3",
+            }
+
+        words_count = 0
+        if getattr(self, "sensitive_filter", None) is not None:
+            words_count = len(getattr(self.sensitive_filter, "words", ()) or ())
+
+        return {
+            "knowledge": knowledge_st,
+            "voice": voice_st,
+            "imagegen": image_st,
+            "rate_limit": {"enabled": bool(getattr(self, "rate_limiter", None) is not None)},
+            "filter": {
+                "enabled": bool(getattr(self.config.filter, "enabled", False)),
+                "words": words_count,
+            },
+        }
+
     def get_status(self) -> dict:
         """获取 Bot 状态"""
         # connected = 任一平台连通（OneBot 主连接或任意附加适配器）。
@@ -928,6 +1077,7 @@ class QingciBot:
                 "provider": memory_name,
                 "active": memory_active,
             },
+            "capabilities": self._collect_capabilities_status(),
             "platforms": [
                 {
                     "name": p.name,

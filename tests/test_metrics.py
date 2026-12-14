@@ -164,3 +164,39 @@ def test_memory_metrics_exported_without_db():
     assert "qingci_bot_memory_extractions_total 4" in lines
     assert "qingci_bot_memory_summaries_total 1" in lines
     assert "qingci_bot_memory_tool_calls_total 2" in lines
+
+
+def test_capability_and_disabled_plugin_metrics_exported():
+    """插件禁用计数与 RAG / 语音 / 绘图激活状态均以内存指标导出（零 DB）"""
+    plugins = {
+        "knowledge": SimpleNamespace(
+            status="loaded",
+            get_status_summary=lambda: {"active": True, "chunks": 7},
+        ),
+        "voice": SimpleNamespace(
+            status="disabled",
+            get_status_summary=lambda: {"active": False},
+        ),
+        "imagegen": SimpleNamespace(
+            status="loaded",
+            get_status_summary=lambda: {"active": True},
+        ),
+    }
+
+    class _CapManager(_FakeManager):
+        def __init__(self):
+            super().__init__()
+            self.plugins = plugins
+
+        def get(self, name):
+            return self.plugins.get(name)
+
+    out = render_metrics(_fake_bot(plugin_manager=_CapManager()))
+    lines = _lines(out)
+
+    assert "qingci_bot_plugins_loaded 2" in lines
+    assert "qingci_bot_plugins_disabled 1" in lines
+    assert "qingci_bot_rag_active 1" in lines
+    assert "qingci_bot_rag_chunks 7" in lines
+    assert "qingci_bot_voice_active 0" in lines
+    assert "qingci_bot_imagegen_active 1" in lines

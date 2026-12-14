@@ -346,3 +346,14 @@ class TestWebUICacheHeaders:
         resp = client.get("/api/bot/health")
         assert resp.status_code == 200
         assert "immutable" not in resp.headers.get("cache-control", "")
+
+
+def test_bot_get_status_includes_capabilities():
+    """QingciBot.get_status() 聚合 capabilities 字段（纯内存读取）"""
+    from bot.core.bot import QingciBot
+
+    bot = QingciBot()
+    status = bot.get_status()
+    assert "capabilities" in status
+    caps = status["capabilities"]
+    assert {"knowledge", "voice", "imagegen", "rate_limit", "filter"} <= set(caps.keys())

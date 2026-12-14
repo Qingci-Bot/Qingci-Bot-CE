@@ -53,6 +53,17 @@ _PERSONA_FILE = "persona_overrides.json"
 _persona_override: "OrderedDict[str, str]" = OrderedDict()
 
 
+def _voice_plugin_active(bot) -> bool:
+    """语音插件未加载时保持可用；若已加载则以插件启停状态为准"""
+    manager = getattr(bot, "plugin_manager", None) if bot is not None else None
+    if manager is None or not hasattr(manager, "get"):
+        return True
+    plugin = manager.get("voice")
+    if plugin is None:
+        return True
+    return bool(getattr(plugin, "enabled", True))
+
+
 def invalidate_group_config_cache(group_id: int | None = None) -> None:
     """失效群配置缓存；group_id 为 None 时全部失效"""
     if group_id is None:
@@ -101,6 +112,7 @@ def chat_trigger() -> Rule:
             voice_cfg is not None
             and voice_cfg.enabled
             and voice_cfg.stt.enabled
+            and _voice_plugin_active(bot)
             and has_voice_segment(ctx)
         )
         if not ctx.plain_text and not can_stt:
@@ -210,9 +222,29 @@ class ChatPlugin(PluginBase):
                 block=False,  # 不阻止后续 Matcher（返回回复时 Dispatcher 自动停止）
             )(self._handle_chat)
         )
+        # 跨插件事件解耦：接收 /group 或 Web API 发出的群配置变更事件，失效缓存
+        if self.event_bus is not None:
+            await self.event_bus.subscribe(
+                "group.config_changed", self._on_group_config_changed, owner=self.name
+            )
+        self.export("build_system_prompt", self.build_system_prompt)
+        self.export("invalidate_group_cache", invalidate_group_config_cache)
 
     async def on_unload(self):
+        if self.event_bus is not None:
+            await self.event_bus.unsubscribe("group.config_changed", self._on_group_config_changed)
         logger.info("聊天插件已卸载")
+
+    async def _on_group_config_changed(self, event_type: str, data: dict) -> None:
+        """响应群配置变更事件并失效对应缓存"""
+        gid = data.get("group_id") if isinstance(data, dict) else None
+        if gid is None:
+            invalidate_group_config_cache(None)
+            return
+        try:
+            invalidate_group_config_cache(int(str(gid)))
+        except (TypeError, ValueError):
+            invalidate_group_config_cache(None)
 
     # ============ 人设（大肥鱼） ============
 
@@ -337,11 +369,10 @@ class ChatPlugin(PluginBase):
         # 轻量 RAG：rag.enabled 且命中知识时，将参考资料注入 system_prompt
         # （注入长度受 rag.max_inject_chars 约束，未命中时保持人设 prompt）
         rag_cfg = self.config.rag
-        if rag_cfg.enabled and self.knowledge_store is not None:
+        store = getattr(self.bot, "knowledge_store", None) or self.knowledge_store
+        if rag_cfg.enabled and store is not None:
             try:
-                reference = await self.knowledge_store.build_reference_async(
-                    message, rag_cfg.max_inject_chars
-                )
+                reference = await store.build_reference_async(message, rag_cfg.max_inject_chars)
             except Exception:
                 logger.exception("知识库检索失败，忽略本次 RAG 注入")
                 reference = ""
@@ -363,8 +394,10 @@ class ChatPlugin(PluginBase):
         incoming_is_voice = has_voice_segment(ctx)
         voice_service = VoiceService()
         voice_cfg = getattr(self.config, "voice", None)
+        voice_active = _voice_plugin_active(self.bot)
         if (
             incoming_is_voice
+            and voice_active
             and voice_cfg is not None
             and voice_cfg.enabled
             and voice_cfg.stt.enabled
@@ -486,7 +519,7 @@ class ChatPlugin(PluginBase):
 
         # 可选语音回复：按 voice.reply_mode（off / reply_voice / always）决定是否转语音段；
         # 文本版已入库并广播，确保消息日志可读；合成或转码失败时自动回退纯文本
-        if voice_cfg is not None and voice_cfg.enabled and voice_cfg.tts.enabled:
+        if voice_active and voice_cfg is not None and voice_cfg.enabled and voice_cfg.tts.enabled:
             try:
                 voice_segments = await voice_service.synthesize_reply_segments(
                     self.bot,

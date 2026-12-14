@@ -174,3 +174,16 @@ async def test_plugin_namespace_has_no_stray_routes(webapi_app):
     assert "/api/plugin-web/webapi/ping" in paths
     assert "/api/plugin-web/webapi/echo" in paths
     assert not any(p == "/api/plugin-web/webapi/nonexistent" for p in paths)
+
+
+async def test_disabled_plugin_webapi_returns_503_and_restores_on_enable(webapi_app):
+    """禁用插件时 Web API 统一拦截返回 503，重新启用后恢复 200"""
+    client, bot = webapi_app
+    await bot.plugin_manager.disable("webapi")
+    resp_disabled = client.get("/api/plugin-web/webapi/ping")
+    assert resp_disabled.status_code == 503
+    assert resp_disabled.json()["detail"] == "插件已禁用"
+
+    await bot.plugin_manager.enable("webapi")
+    resp_enabled = client.get("/api/plugin-web/webapi/ping")
+    assert resp_enabled.status_code == 200
