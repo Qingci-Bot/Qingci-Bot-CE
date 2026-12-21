@@ -15,19 +15,19 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "pinia": "^4.1.0",
-    "vue": "^3.5.46",
-    "vue-router": "^5.5.3"
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@vitejs/plugin-vue": "^6.0.11",
-    "eslint": "^10.16.0",
-    "eslint-plugin-vue": "^10.12.0",
-    "globals": "^17.14.0",
-    "jsdom": "^31.0.1",
-    "prettier": "^3.10.1",
-    "vite": "^8.4.0",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
