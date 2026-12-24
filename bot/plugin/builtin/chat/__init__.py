@@ -20,7 +20,7 @@ import json
 import logging
 from collections import OrderedDict
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
 from qingci_plugin_sdk import resolve_images
 
@@ -346,7 +346,13 @@ class ChatPlugin(PluginBase):
         self._save_persona_overrides()
         return f"已切换为「{args}」人设。"
 
-    async def build_system_prompt(self, *, session_key: str, message: str) -> str:
+    async def build_system_prompt(
+        self,
+        *,
+        session_key: str,
+        message: str,
+        group_id: int | str | None = None,
+    ) -> str:
         """组装与消息处理链一致的完整系统提示词（人设 → 能力边界 → RAG）
 
         供 ChatLab 调试会话复用：此前调试走裸 config.system_prompt，
@@ -367,12 +373,34 @@ class ChatPlugin(PluginBase):
             system_prompt += "\n\n" + build_capability_prompt(self.bot, llm=self.llm)
 
         # 轻量 RAG：rag.enabled 且命中知识时，将参考资料注入 system_prompt
-        # （注入长度受 rag.max_inject_chars 约束，未命中时保持人设 prompt）
+        # （按群组命名空间自动隔离，注入长度受 rag.max_inject_chars 约束）
         rag_cfg = self.config.rag
         store = getattr(self.bot, "knowledge_store", None) or self.knowledge_store
         if rag_cfg.enabled and store is not None:
             try:
-                reference = await store.build_reference_async(message, rag_cfg.max_inject_chars)
+                import inspect
+
+                from ....rag import DEFAULT_NAMESPACE, group_namespace
+
+                target_ns = DEFAULT_NAMESPACE
+                if group_id is not None and str(group_id).strip() not in ("", "0"):
+                    target_ns = group_namespace(group_id)
+                elif session_key.startswith("group:"):
+                    parts = session_key.split(":")
+                    if len(parts) >= 2 and parts[1].strip() not in ("", "0"):
+                        target_ns = group_namespace(parts[1])
+
+                build_fn = store.build_reference_async
+                sig = inspect.signature(build_fn)
+                accepts_var_kw = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+                )
+                kwargs: dict[str, Any] = {}
+                if accepts_var_kw or "namespace" in sig.parameters:
+                    kwargs["namespace"] = target_ns
+                if accepts_var_kw or "include_global" in sig.parameters:
+                    kwargs["include_global"] = bool(getattr(rag_cfg, "include_global", True))
+                reference = await build_fn(message, rag_cfg.max_inject_chars, **kwargs)
             except Exception:
                 logger.exception("知识库检索失败，忽略本次 RAG 注入")
                 reference = ""
@@ -437,7 +465,9 @@ class ChatPlugin(PluginBase):
                     return "您的消息包含敏感内容，请调整后重试。"
 
         system_prompt = await self.build_system_prompt(
-            session_key=self._session_key(ctx), message=message
+            session_key=self._session_key(ctx),
+            message=message,
+            group_id=ctx.group_id if ctx.message_type == "group" else None,
         )
 
         # 多模态：ctx.images 里是平台下发的 file_id（不透明 ID），模型读不到，

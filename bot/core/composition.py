@@ -78,6 +78,8 @@ def build_knowledge_store(config: ConfigManager) -> KnowledgeStore | None:
         embedding_api_url=rag_cfg.embedding_api_url or llm_cfg.api_url,
         embedding_api_key=rag_cfg.embedding_api_key or llm_cfg.api_key,
         collection_name=rag_cfg.collection_name,
+        hybrid_alpha=getattr(rag_cfg, "hybrid_alpha", 0.5),
+        rrf_k=getattr(rag_cfg, "rrf_k", 60),
     )
 
 

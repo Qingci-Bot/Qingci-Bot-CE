@@ -78,6 +78,33 @@ function defaultVoiceForm() {
 
 const voiceForm = reactive(defaultVoiceForm());
 
+function defaultRagForm() {
+  return {
+    enabled: false,
+    mode: 'keyword',
+    embedding_model: '',
+    embedding_api_url: '',
+    embedding_api_key: '',
+    top_k: 3,
+    knowledge_dir: 'data/knowledge',
+    chunk_size: 400,
+    chunk_overlap: 50,
+    max_inject_chars: 800,
+    collection_name: 'qingci_knowledge',
+    hybrid_alpha: 0.5,
+    rrf_k: 60,
+    include_global: true,
+  };
+}
+
+const ragForm = reactive(defaultRagForm());
+
+const RAG_MODES = [
+  { value: 'keyword', label: '关键词检索（纯 Python BM25，零依赖）' },
+  { value: 'vector', label: '向量语义检索（LanceDB + Embedding）' },
+  { value: 'hybrid', label: '混合检索（BM25 + 向量 RRF 融合，推荐）' },
+];
+
 const VOICE_REPLY_MODES = [
   { value: 'reply_voice', label: '收到语音时回语音（推荐）' },
   { value: 'off', label: '仅手动 /tts 命令' },
@@ -221,6 +248,24 @@ function resetForm() {
       text_lang: tts.text_lang ?? 'zh',
       reference_id: tts.reference_id ?? '',
     },
+  });
+
+  const rag = store.config.rag || {};
+  Object.assign(ragForm, {
+    enabled: rag.enabled ?? false,
+    mode: rag.mode ?? 'keyword',
+    embedding_model: rag.embedding_model ?? '',
+    embedding_api_url: rag.embedding_api_url ?? '',
+    embedding_api_key: rag.embedding_api_key ?? '',
+    top_k: rag.top_k ?? 3,
+    knowledge_dir: rag.knowledge_dir ?? 'data/knowledge',
+    chunk_size: rag.chunk_size ?? 400,
+    chunk_overlap: rag.chunk_overlap ?? 50,
+    max_inject_chars: rag.max_inject_chars ?? 800,
+    collection_name: rag.collection_name ?? 'qingci_knowledge',
+    hybrid_alpha: rag.hybrid_alpha ?? 0.5,
+    rrf_k: rag.rrf_k ?? 60,
+    include_global: rag.include_global ?? true,
   });
 }
 
@@ -397,6 +442,16 @@ async function saveConfig() {
         ...(store.config.voice?.tts || {}),
         ...voiceForm.tts,
       },
+    };
+    newConfig.rag = {
+      ...(store.config.rag || {}),
+      ...ragForm,
+      top_k: Math.max(1, Number(ragForm.top_k) || 3),
+      chunk_size: Math.max(50, Number(ragForm.chunk_size) || 400),
+      chunk_overlap: Math.max(0, Number(ragForm.chunk_overlap) || 0),
+      max_inject_chars: Math.max(100, Number(ragForm.max_inject_chars) || 800),
+      hybrid_alpha: Math.min(1, Math.max(0, Number(ragForm.hybrid_alpha) || 0)),
+      rrf_k: Math.max(1, Number(ragForm.rrf_k) || 60),
     };
     await store.saveConfig(newConfig);
     showToast('success', 'LLM 配置已保存');
@@ -992,6 +1047,142 @@ async function saveConfig() {
             </template>
           </template>
         </div>
+      </template>
+    </div>
+
+    <div class="card fade-in">
+      <div class="card-header">
+        <div class="card-title">知识库（RAG）</div>
+        <div class="action-bar">
+          <router-link class="btn btn-secondary btn-sm" to="/plugins?open=knowledge">
+            管理文档 / 上传
+          </router-link>
+          <div class="cap-switch">
+            <span>启用知识库</span>
+            <AppSwitch v-model="ragForm.enabled" aria-label="启用知识库 RAG" />
+          </div>
+        </div>
+      </div>
+      <div class="hint-text">
+        支持多格式文件上传导入（TXT / MD / DOCX / PDF / HTML / CSV / JSON）、纯 Python BM25 与
+        LanceDB
+        向量混合检索，以及按群组命名空间（<code>group_群号</code>）自动隔离。保存后热刷新生效。
+      </div>
+      <template v-if="ragForm.enabled">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rag-mode">检索模式</label>
+            <AppSelect
+              id="rag-mode"
+              v-model="ragForm.mode"
+              :options="RAG_MODES"
+              aria-label="知识库检索模式"
+            />
+          </div>
+          <div class="form-group">
+            <label for="rag-top-k">检索条数（Top-K）</label>
+            <input id="rag-top-k" v-model.number="ragForm.top_k" type="number" min="1" max="20" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="rag-chunk-size">分块大小（字符）</label>
+            <input
+              id="rag-chunk-size"
+              v-model.number="ragForm.chunk_size"
+              type="number"
+              min="50"
+              max="4000"
+            />
+          </div>
+          <div class="form-group">
+            <label for="rag-chunk-overlap">分块重叠（字符）</label>
+            <input
+              id="rag-chunk-overlap"
+              v-model.number="ragForm.chunk_overlap"
+              type="number"
+              min="0"
+              max="1000"
+            />
+          </div>
+          <div class="form-group">
+            <label for="rag-max-inject">注入字符上限</label>
+            <input
+              id="rag-max-inject"
+              v-model.number="ragForm.max_inject_chars"
+              type="number"
+              min="100"
+              max="8000"
+            />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <div class="cap-switch">
+              <span>群聊检索时同时包含 global 公共文档</span>
+              <AppSwitch
+                v-model="ragForm.include_global"
+                aria-label="群聊检索时同时包含 global 公共文档"
+              />
+            </div>
+          </div>
+          <div v-if="ragForm.mode === 'hybrid'" class="form-group">
+            <label for="rag-hybrid-alpha">
+              混合模式向量权重（{{ Number(ragForm.hybrid_alpha).toFixed(2) }}）
+            </label>
+            <AppSlider
+              id="rag-hybrid-alpha"
+              v-model="ragForm.hybrid_alpha"
+              :min="0"
+              :max="1"
+              :step="0.05"
+              aria-label="混合模式向量权重"
+            />
+          </div>
+        </div>
+        <template v-if="ragForm.mode === 'vector' || ragForm.mode === 'hybrid'">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="rag-embed-model">Embedding 模型</label>
+              <input
+                id="rag-embed-model"
+                v-model="ragForm.embedding_model"
+                type="text"
+                placeholder="默认 text-embedding-3-small"
+              />
+            </div>
+            <div class="form-group">
+              <label for="rag-collection">集合名（LanceDB）</label>
+              <input
+                id="rag-collection"
+                v-model="ragForm.collection_name"
+                type="text"
+                placeholder="qingci_knowledge"
+              />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="rag-embed-url">Embedding API 地址（留空复用 LLM）</label>
+              <input
+                id="rag-embed-url"
+                v-model="ragForm.embedding_api_url"
+                type="text"
+                placeholder="https://api.openai.com/v1"
+              />
+            </div>
+            <div class="form-group">
+              <label for="rag-embed-key">Embedding API Key（留空复用 LLM）</label>
+              <input
+                id="rag-embed-key"
+                v-model="ragForm.embedding_api_key"
+                type="password"
+                autocomplete="new-password"
+                placeholder="留空复用 LLM API Key"
+              />
+            </div>
+          </div>
+        </template>
       </template>
     </div>
 
