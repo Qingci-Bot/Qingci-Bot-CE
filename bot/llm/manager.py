@@ -16,10 +16,12 @@
 """
 
 import asyncio
+import inspect
 import json
 import logging
-from collections.abc import AsyncGenerator
-from typing import TYPE_CHECKING, Optional
+import time
+from collections.abc import AsyncGenerator, Callable
+from typing import TYPE_CHECKING, Any, Optional
 
 from ..config import LLMConfig, SessionSummaryConfig
 from ..core.tasks import spawn_background_task
@@ -573,6 +575,7 @@ class LLMManager:
         max_tokens: int = 2048,
         temperature: float = 0.7,
         images: list[str] | None = None,
+        on_tool_event: Callable[[dict[str, Any]], Any] | None = None,
     ) -> tuple[str, dict | None]:
         """Function Calling 循环：LLM 返回 tool_calls 时执行工具并回传结果
 
@@ -580,6 +583,7 @@ class LLMManager:
         - 工具执行异常由 ToolRegistry.execute 捕获，以错误文本回传给模型
         - 工具轮次的中间消息仅存于工作副本，不写入会话历史/DB
         - 多轮 usage 累加后统一返回，由调用方入库
+        - 可选 on_tool_event 回调接收 start/end 事件（供调试台可视化，异常隔离）
 
         Returns:
             (回复文本, 累计 usage dict 或 None)
@@ -589,6 +593,16 @@ class LLMManager:
         working: list[dict] = list(messages)
         total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
         has_usage = False
+
+        async def _emit_tool_event(evt: dict[str, Any]) -> None:
+            if on_tool_event is None:
+                return
+            try:
+                res = on_tool_event(evt)
+                if inspect.isawaitable(res):
+                    await res
+            except Exception:
+                logger.debug("工具事件回调异常", exc_info=True)
 
         def _accumulate(usage: dict | None) -> None:
             nonlocal has_usage
@@ -663,8 +677,28 @@ class LLMManager:
                     logger.warning(f"工具参数解析失败: name={name}, args={raw_args!r}")
                     arguments = {}
                 logger.info(f"执行工具调用: name={name}, round={round_idx + 1}")
+                await _emit_tool_event(
+                    {
+                        "phase": "start",
+                        "name": name,
+                        "arguments": arguments,
+                        "round": round_idx + 1,
+                    }
+                )
+                t0 = time.monotonic()
                 # ToolRegistry.execute 内部捕获一切异常，返回错误文本回传模型
                 output = await registry.execute(name, arguments)
+                duration_ms = round((time.monotonic() - t0) * 1000, 1)
+                await _emit_tool_event(
+                    {
+                        "phase": "end",
+                        "name": name,
+                        "arguments": arguments,
+                        "result": str(output)[:600],
+                        "duration_ms": duration_ms,
+                        "round": round_idx + 1,
+                    }
+                )
                 working.append({"role": "tool", "tool_call_id": tc_id, "content": output})
 
         # 达到最大轮数仍未产出文本（收尾轮模型仍返回 tool_calls）：直接取其内容，
@@ -859,6 +893,8 @@ class LLMManager:
         group_id: int = 0,
         user_id: int = 0,
         system_prompt: str | None = None,
+        images: list[str] | None = None,
+        on_tool_event: Callable[[dict[str, Any]], Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """流式聊天（逐段返回增量文本）
 
@@ -919,14 +955,37 @@ class LLMManager:
                 )
             )
             try:
-                async for chunk in self.adapter.chat_stream(
-                    messages=self._sessions[key],
-                    system_prompt=effective_prompt,
-                    max_tokens=self._config.max_tokens,
-                    temperature=self._config.temperature,
-                ):
-                    full_reply += chunk
-                    yield chunk
+                use_tools = bool(
+                    self._config.enable_tools
+                    and self._tool_registry is not None
+                    and self._tool_registry.names()
+                    and self._model_supports_tools()
+                )
+                if use_tools:
+                    reply, _ = await self.chat_with_tools(
+                        messages=self._sessions[key],
+                        system_prompt=effective_prompt,
+                        max_tokens=self._config.max_tokens,
+                        temperature=self._config.temperature,
+                        images=images,
+                        on_tool_event=on_tool_event,
+                    )
+                    if reply:
+                        full_reply = reply
+                        yield reply
+                else:
+                    stream_kwargs: dict[str, Any] = {
+                        "messages": self._sessions[key],
+                        "system_prompt": effective_prompt,
+                        "max_tokens": self._config.max_tokens,
+                        "temperature": self._config.temperature,
+                    }
+                    # 仅在 images 非空时透传，避免破坏不接收 images 参数的旧适配器/替身
+                    if images:
+                        stream_kwargs["images"] = images
+                    async for chunk in self.adapter.chat_stream(**stream_kwargs):
+                        full_reply += chunk
+                        yield chunk
                 success = True
             except GeneratorExit:
                 # 消费者提前停止迭代，需要回滚用户消息

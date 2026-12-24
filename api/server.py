@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -37,6 +38,8 @@ def get_bot() -> QingciBot | None:
 
 
 logger = logging.getLogger("qingci-bot.api")
+
+_DATA_IMAGE_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$")
 
 # WebSocket 连接池（实时消息推送）与对话调试台连接池
 _ws_clients: set[WebSocket] = set()
@@ -370,12 +373,52 @@ def create_app() -> FastAPI:
                     await ws.send_json({"type": "error", "text": "消息格式错误"})
                     continue
                 message = str(data.get("message", "")).strip()
-                if not message:
+                raw_images = data.get("images")
+                if not message and not raw_images:
                     await ws.send_json({"type": "error", "text": "消息不能为空"})
                     continue
                 if bot is None or not bot.is_running or bot.llm is None:
                     await ws.send_json({"type": "error", "text": "Bot 未运行，请先在顶部启动 Bot"})
                     continue
+                valid_images: list[str] = []
+                if raw_images is not None:
+                    if not isinstance(raw_images, list):
+                        await ws.send_json({"type": "error", "text": "images 必须为数组"})
+                        continue
+                    if raw_images:
+                        mm_cfg = bot.config.llm.multimodal
+                        if not mm_cfg.enabled:
+                            await ws.send_json(
+                                {
+                                    "type": "error",
+                                    "text": "多模态图片输入未启用，请先在「LLM 配置」中开启多模态图片输入",
+                                }
+                            )
+                            continue
+                        max_images = max(1, int(mm_cfg.max_images or 4))
+                        max_len = int((mm_cfg.max_bytes or (4 * 1024 * 1024)) * 1.45) + 128
+                        if len(raw_images) > max_images:
+                            await ws.send_json(
+                                {
+                                    "type": "error",
+                                    "text": f"单次最多发送 {max_images} 张图片",
+                                }
+                            )
+                            continue
+                        invalid_msg = ""
+                        for item in raw_images:
+                            if not isinstance(item, str) or not _DATA_IMAGE_RE.fullmatch(item):
+                                invalid_msg = "仅支持 PNG/JPEG/WEBP/GIF 的 base64 data URI 图片"
+                                break
+                            if len(item) > max_len:
+                                invalid_msg = "图片体积超出多模态上限"
+                                break
+                            valid_images.append(item)
+                        if invalid_msg:
+                            await ws.send_json({"type": "error", "text": invalid_msg})
+                            continue
+                if not message and valid_images:
+                    message = "请查看并描述这张图片"
                 # 调试会话固定为私聊 + 独立 user_id，避免污染真实对话。
                 # system_prompt 用与生产一致的组装链（人设/能力/RAG），
                 # 否则实验室里测不出真实对话行为。
@@ -397,11 +440,20 @@ def create_app() -> FastAPI:
                         )
                     except Exception:
                         logger.exception("调试会话 system_prompt 组装失败，回退默认提示词")
+
+                async def _on_tool_event(evt: dict) -> None:
+                    try:
+                        await ws.send_json({"type": "tool", **evt})
+                    except Exception:
+                        logger.debug("推送工具调用事件失败", exc_info=True)
+
                 stream = bot.llm.chat_stream(
                     message=message,
                     message_type="private",
                     user_id=user_id,
                     system_prompt=system_prompt,
+                    images=valid_images or None,
+                    on_tool_event=_on_tool_event,
                 )
                 try:
                     async for chunk in stream:

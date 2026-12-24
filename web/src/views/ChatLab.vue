@@ -8,21 +8,45 @@
 import { ref, nextTick, onMounted, onUnmounted } from 'vue';
 import { useWebSocket } from '../composables/useWebSocket';
 import { useAppStore } from '../stores/app';
+import { useToast } from '../composables/useToast';
 
 const store = useAppStore();
+const { showToast } = useToast();
 
 // 调试会话固定 user_id（与后端 /api/ws/chat 默认值一致，避免污染真实对话）
 const DEBUG_USER_ID = 900000001;
+const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
-const messages = ref([]); // { role: 'user'|'assistant'|'error', text, streaming }
+const messages = ref([]); // { role: 'user'|'assistant'|'error', text, streaming, tools?, images? }
 const input = ref('');
 const streaming = ref(false);
 const chatBox = ref(null);
+const fileInput = ref(null);
+const pendingImages = ref([]); // { id, name, dataUrl }
 const showMemoryPanel = ref(false);
 const memoryAvailable = ref(false);
 const memoryItems = ref([]);
 const memoryEmotion = ref(null);
 let refreshTimer = 0;
+let imgSeq = 0;
+
+function ensureActiveAssistantMessage() {
+  let last = messages.value[messages.value.length - 1];
+  if (!last || last.role !== 'assistant' || !last.streaming) {
+    last = { role: 'assistant', text: '', streaming: true, tools: [] };
+    messages.value.push(last);
+  }
+  if (!Array.isArray(last.tools)) last.tools = [];
+  return last;
+}
+
+function formatArgs(args) {
+  try {
+    return JSON.stringify(args ?? {}, null, 2);
+  } catch (e) {
+    return String(args ?? '');
+  }
+}
 
 const {
   connected: wsConnected,
@@ -44,12 +68,48 @@ const {
     } catch (e) {
       return;
     }
-    if (data.type === 'delta') {
+    if (data.type === 'tool') {
+      const target = ensureActiveAssistantMessage();
+      if (data.phase === 'start') {
+        target.tools.push({
+          name: data.name || 'unknown',
+          round: data.round || 1,
+          arguments: data.arguments || {},
+          result: '',
+          durationMs: null,
+          status: 'running',
+        });
+      } else if (data.phase === 'end') {
+        let matched = null;
+        for (let i = target.tools.length - 1; i >= 0; i -= 1) {
+          const item = target.tools[i];
+          if (item.name === (data.name || 'unknown') && item.status === 'running') {
+            matched = item;
+            break;
+          }
+        }
+        if (matched) {
+          matched.result = data.result || '';
+          matched.durationMs = data.duration_ms ?? null;
+          matched.status = 'done';
+        } else {
+          target.tools.push({
+            name: data.name || 'unknown',
+            round: data.round || 1,
+            arguments: data.arguments || {},
+            result: data.result || '',
+            durationMs: data.duration_ms ?? null,
+            status: 'done',
+          });
+        }
+      }
+      scrollDown();
+    } else if (data.type === 'delta') {
       const last = messages.value[messages.value.length - 1];
       if (last && last.role === 'assistant' && last.streaming) {
         last.text += data.text;
       } else {
-        messages.value.push({ role: 'assistant', text: data.text, streaming: true });
+        messages.value.push({ role: 'assistant', text: data.text, streaming: true, tools: [] });
       }
       scrollDown();
     } else if (data.type === 'done') {
@@ -124,14 +184,97 @@ async function clearDebugMemory() {
   }
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function addImageFiles(files) {
+  if (!files || !files.length) return;
+  const mm = store.config.llm?.multimodal || {};
+  if (!mm.enabled) {
+    showToast('warning', '多模态图片输入未启用，请先在「LLM 配置」中开启');
+    return;
+  }
+  const maxImages = Math.max(1, Number(mm.max_images || 4));
+  const maxBytes = Math.max(1024, Number(mm.max_bytes || 4 * 1024 * 1024));
+
+  for (const file of files) {
+    if (pendingImages.value.length >= maxImages) {
+      showToast('warning', `单次最多附加 ${maxImages} 张图片`);
+      break;
+    }
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      showToast('warning', `不支持的图片格式：${file.name || file.type}`);
+      continue;
+    }
+    if (file.size > maxBytes) {
+      showToast('warning', `图片过大：${file.name || 'image'} 超出上限`);
+      continue;
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      imgSeq += 1;
+      pendingImages.value.push({
+        id: `img-${imgSeq}`,
+        name: file.name || `粘贴图片 ${imgSeq}`,
+        dataUrl,
+      });
+    } catch (e) {
+      showToast('error', e.message || '读取图片失败');
+    }
+  }
+}
+
+function openFilePicker() {
+  fileInput.value?.click();
+}
+
+async function onFileSelected(e) {
+  const list = Array.from(e.target?.files || []);
+  await addImageFiles(list);
+  if (e.target) e.target.value = '';
+}
+
+async function onInputPaste(e) {
+  const items = Array.from(e.clipboardData?.items || []);
+  const files = items
+    .filter((item) => item.kind === 'file' && ALLOWED_IMAGE_TYPES.has(item.type))
+    .map((item) => item.getAsFile())
+    .filter(Boolean);
+  if (files.length > 0) {
+    e.preventDefault();
+    await addImageFiles(files);
+  }
+}
+
+function removePendingImage(id) {
+  pendingImages.value = pendingImages.value.filter((img) => img.id !== id);
+}
+
 function send() {
   const text = input.value.trim();
-  if (!text || streaming.value) return;
-  messages.value.push({ role: 'user', text, streaming: false });
-  messages.value.push({ role: 'assistant', text: '', streaming: true });
+  const images = pendingImages.value.map((img) => img.dataUrl);
+  if ((!text && images.length === 0) || streaming.value) return;
+
+  messages.value.push({
+    role: 'user',
+    text: text || '（已发送图片）',
+    images: pendingImages.value.map((img) => ({ name: img.name, dataUrl: img.dataUrl })),
+    streaming: false,
+  });
+  messages.value.push({ role: 'assistant', text: '', streaming: true, tools: [] });
   streaming.value = true;
-  sendWs(JSON.stringify({ message: text, user_id: DEBUG_USER_ID }));
+
+  const payload = { message: text, user_id: DEBUG_USER_ID };
+  if (images.length > 0) payload.images = images;
+  sendWs(JSON.stringify(payload));
   input.value = '';
+  pendingImages.value = [];
   scrollDown();
 }
 
@@ -150,6 +293,7 @@ function stop() {
 async function clearSession() {
   if (!window.confirm('清空当前调试会话的历史记录？')) return;
   messages.value = [];
+  pendingImages.value = [];
   try {
     await store.apiFetch(`/api/log/sessions/one?key=private:${DEBUG_USER_ID}`, {
       method: 'DELETE',
@@ -169,7 +313,7 @@ function scrollDown() {
 <template>
   <div class="page-header">
     <h1>对话调试</h1>
-    <p>在浏览器中直接与 Bot 对话，流式查看回复</p>
+    <p>在浏览器中直接与 Bot 对话，流式查看回复、工具调用与多模态输入</p>
   </div>
 
   <div class="page-body chat-page">
@@ -186,9 +330,10 @@ function scrollDown() {
             v-if="memoryAvailable"
             type="button"
             class="btn btn-secondary btn-sm"
+            :aria-expanded="showMemoryPanel"
             @click="showMemoryPanel = !showMemoryPanel"
           >
-            ✦ 记忆 {{ memoryItems.length }}
+            <span aria-hidden="true">✦</span> 记忆 {{ memoryItems.length }}
             <span
               v-if="memoryEmotion?.enabled && memoryEmotion?.state?.description"
               class="emo-chip"
@@ -206,6 +351,7 @@ function scrollDown() {
             清空调试记忆
           </button>
           <button
+            type="button"
             class="btn btn-secondary btn-sm"
             :disabled="!messages.length"
             @click="clearSession"
@@ -248,10 +394,10 @@ function scrollDown() {
 
       <div ref="chatBox" class="chat-box">
         <div v-if="messages.length === 0" class="empty-state" style="padding: 40px">
-          <div class="icon">◉</div>
+          <div class="icon" aria-hidden="true">◉</div>
           <div>发送消息开始调试对话</div>
           <div class="hint-text" style="margin-top: 8px">
-            调试会话独立于平台真实对话，流式输出与 Bot 实机行为一致。
+            调试会话独立于平台真实对话，支持展示 Function Calling 工具调用与多模态图片输入。
           </div>
         </div>
         <div v-for="(m, i) in messages" :key="i" class="chat-msg" :class="m.role">
@@ -259,30 +405,108 @@ function scrollDown() {
             m.role === 'user' ? '我' : m.role === 'error' ? '错误' : 'Bot'
           }}</span>
           <div class="chat-bubble">
-            {{ m.text }}
-            <span v-if="m.streaming" class="cursor">▋</span>
+            <div v-if="m.images?.length" class="msg-images">
+              <img
+                v-for="(img, idx) in m.images"
+                :key="idx"
+                :src="img.dataUrl"
+                :alt="img.name || '调试图片'"
+                class="msg-thumb"
+              />
+            </div>
+
+            <div v-if="m.role === 'assistant' && m.tools?.length" class="tool-trace-list">
+              <details v-for="(t, ti) in m.tools" :key="ti" class="tool-trace">
+                <summary class="tool-trace-summary">
+                  <span class="tool-name">{{ t.name }}</span>
+                  <span class="tool-meta">第 {{ t.round }} 轮</span>
+                  <span v-if="t.durationMs !== null" class="tool-meta">{{ t.durationMs }} ms</span>
+                  <span
+                    class="tag tool-badge"
+                    :class="t.status === 'done' ? 'tag-perm' : 'tag-accent'"
+                  >
+                    {{ t.status === 'done' ? '已完成' : '执行中' }}
+                  </span>
+                </summary>
+                <div class="tool-trace-body">
+                  <div class="tool-section-label">参数</div>
+                  <pre
+                    tabindex="0"
+                    role="region"
+                    :aria-label="`${t.name} 调用参数`"
+                  ><code>{{ formatArgs(t.arguments) }}</code></pre>
+                  <template v-if="t.status === 'done'">
+                    <div class="tool-section-label">返回摘录</div>
+                    <pre
+                      tabindex="0"
+                      role="region"
+                      :aria-label="`${t.name} 返回结果`"
+                    ><code>{{ t.result || '（空返回）' }}</code></pre>
+                  </template>
+                </div>
+              </details>
+            </div>
+
+            <div class="chat-text">
+              {{ m.text }}<span v-if="m.streaming" class="cursor">▋</span>
+            </div>
           </div>
+        </div>
+      </div>
+
+      <div v-if="pendingImages.length" class="pending-images" aria-label="待发送图片">
+        <div v-for="img in pendingImages" :key="img.id" class="pending-item">
+          <img :src="img.dataUrl" :alt="img.name" class="pending-thumb" />
+          <button
+            type="button"
+            class="pending-remove"
+            :aria-label="`移除图片 ${img.name}`"
+            @click="removePendingImage(img.id)"
+          >
+            ×
+          </button>
         </div>
       </div>
 
       <div class="chat-input-bar">
         <input
+          ref="fileInput"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          class="visually-hidden"
+          @change="onFileSelected"
+        />
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          aria-label="添加调试图片"
+          :disabled="streaming || !wsConnected"
+          @click="openFilePicker"
+        >
+          图片
+        </button>
+        <input
           v-model="input"
           type="text"
-          placeholder="输入消息，Enter 发送（支持流式回复）"
+          placeholder="输入消息，Enter 发送（支持粘贴图片与流式回复）"
           aria-label="调试消息内容"
           enterkeyhint="send"
           :disabled="!wsConnected"
           @keydown.enter="onInputEnter"
+          @paste="onInputPaste"
         />
         <button
+          type="button"
           class="btn btn-secondary btn-sm"
-          :disabled="streaming || !wsConnected"
+          :disabled="streaming || !wsConnected || (!input.trim() && !pendingImages.length)"
           @click="send"
         >
           发送
         </button>
-        <button v-if="streaming" class="btn btn-danger btn-sm" @click="stop">停止</button>
+        <button v-if="streaming" type="button" class="btn btn-danger btn-sm" @click="stop">
+          停止
+        </button>
       </div>
     </div>
   </div>
@@ -406,11 +630,14 @@ function scrollDown() {
   border-radius: 10px;
   font-size: 14px;
   line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
   background: rgba(30, 41, 59, 0.8);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
+  min-width: 0;
+}
+.chat-text {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .chat-msg.user .chat-bubble {
   background: rgba(56, 189, 248, 0.18);
@@ -421,6 +648,134 @@ function scrollDown() {
   border-color: rgba(239, 68, 68, 0.3);
   color: var(--danger);
   font-size: 13px;
+}
+
+.tool-trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.tool-trace {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+}
+.tool-trace-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.tool-trace-summary::-webkit-details-marker {
+  display: none;
+}
+.tool-trace-summary::before {
+  content: '▾';
+  display: inline-block;
+  font-size: 11px;
+  color: var(--text-muted);
+  rotate: -90deg;
+}
+.tool-trace[open] > .tool-trace-summary::before {
+  rotate: 0deg;
+}
+.tool-name {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--blue);
+}
+.tool-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tool-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 6px;
+}
+.tool-trace-body {
+  padding: 6px 10px 10px;
+  border-top: 1px solid var(--border-color);
+  font-size: 12px;
+}
+.tool-section-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 4px 0 3px;
+}
+.tool-trace-body pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(9, 13, 20, 0.7);
+  border: 1px solid var(--border-color);
+  overflow-x: auto;
+  max-height: 160px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.msg-thumb {
+  max-width: 140px;
+  max-height: 120px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+}
+.pending-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pending-item {
+  position: relative;
+  display: inline-flex;
+}
+.pending-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+}
+.pending-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.pending-remove:hover {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .cursor {
@@ -439,7 +794,7 @@ function scrollDown() {
   gap: 10px;
   align-items: center;
 }
-.chat-input-bar input {
+.chat-input-bar input[type='text'] {
   flex: 1;
   min-width: 0;
   padding: 10px 14px;
@@ -453,21 +808,27 @@ function scrollDown() {
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
-.chat-input-bar input:hover:not(:disabled) {
+.chat-input-bar input[type='text']:hover:not(:disabled) {
   border-color: var(--border-active);
 }
-.chat-input-bar input:focus {
+.chat-input-bar input[type='text']:focus {
   border-color: var(--blue);
   outline: 2px solid transparent;
   box-shadow: 0 0 0 3px var(--blue-bg);
 }
-.chat-input-bar input:focus-visible {
+.chat-input-bar input[type='text']:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
-.chat-input-bar input:disabled {
+.chat-input-bar input[type='text']:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tool-trace-summary::before {
+    transition: rotate 0.2s ease;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

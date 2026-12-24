@@ -6,9 +6,11 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useAppStore } from '../stores/app';
 
 const store = useAppStore();
+const router = useRouter();
 const messageCount = ref(0);
 const messageCountError = ref(false);
 const usage = ref(null);
@@ -75,6 +77,96 @@ const providerDesc = {
   gemini: 'Gemini (Google)',
   custom: '自定义',
 };
+
+const capabilityItems = computed(() => {
+  const caps = store.capabilities;
+  const mem = store.memoryStatus;
+  const hasPluginPage = (name) =>
+    store.plugins.some((p) => p.name === name && p.pages && p.pages.length > 0);
+
+  const memActive = mem ? Boolean(mem.active) : false;
+  const kb = caps?.knowledge;
+  const kbActive = Boolean(kb?.active);
+  const voice = caps?.voice;
+  const voiceActive = Boolean(voice?.active);
+  const voiceParts = [];
+  if (voice?.stt_enabled) voiceParts.push('STT');
+  if (voice?.tts_enabled) voiceParts.push(`TTS/${voice.tts_provider || 'edge'}`);
+  const img = caps?.imagegen;
+  const imgActive = Boolean(img?.active);
+  const rlActive = Boolean(caps?.rate_limit?.enabled ?? store.config.rate_limit?.enabled);
+  const filter = caps?.filter;
+  const filterActive = Boolean(filter?.enabled ?? store.config.filter?.enabled);
+
+  return [
+    {
+      key: 'memory',
+      name: '长期记忆',
+      active: memActive,
+      detail: memActive
+        ? `提供方：${mem?.provider || 'memory'}`
+        : store.botRunning
+          ? '兜底模式（仅窗口裁剪）'
+          : 'Bot 启动后显示运行态',
+      actionLabel: hasPluginPage('memory') ? '记忆星图' : '',
+      action: () => router.push({ path: '/plugins', query: { open: 'memory' } }),
+    },
+    {
+      key: 'knowledge',
+      name: '知识库 RAG',
+      active: kbActive,
+      detail: kbActive
+        ? `${kb?.mode || 'keyword'} · ${kb?.documents || 0} 篇 / ${kb?.chunks || 0} 块`
+        : store.config.rag?.enabled
+          ? '已开启配置（等待 Bot 启动）'
+          : '未启用',
+      actionLabel: hasPluginPage('knowledge') ? '知识库管理' : '',
+      action: () => router.push({ path: '/plugins', query: { open: 'knowledge' } }),
+    },
+    {
+      key: 'voice',
+      name: '语音收发',
+      active: voiceActive,
+      detail: voiceActive
+        ? voiceParts.join(' + ') || '已开启'
+        : store.config.voice?.enabled
+          ? '已开启配置（等待 Bot 启动）'
+          : '未启用',
+      actionLabel: '配置',
+      action: () => router.push('/config'),
+    },
+    {
+      key: 'imagegen',
+      name: 'AI 绘图',
+      active: imgActive,
+      detail: imgActive
+        ? img?.model || store.config.image?.model || 'dall-e-3'
+        : store.config.image?.enabled
+          ? '已开启配置（等待 Bot 启动）'
+          : '未启用',
+      actionLabel: '配置',
+      action: () => router.push('/config'),
+    },
+    {
+      key: 'rate_limit',
+      name: '请求限流',
+      active: rlActive,
+      detail: rlActive
+        ? `${store.config.rate_limit?.daily_limit ?? '-'} 次/日 · 冷却 ${store.config.rate_limit?.cooldown_seconds ?? '-'}s`
+        : '未启用',
+      actionLabel: '设置',
+      action: () => router.push('/settings'),
+    },
+    {
+      key: 'filter',
+      name: '敏感词过滤',
+      active: filterActive,
+      detail: filterActive ? `词库 ${filter?.words ?? 0} 个词` : '未启用',
+      actionLabel: '设置',
+      action: () => router.push('/settings'),
+    },
+  ];
+});
 </script>
 
 <template>
@@ -122,6 +214,31 @@ const providerDesc = {
         </div>
       </div>
     </div>
+
+    <section class="card fade-in" aria-labelledby="cap-heading">
+      <div class="card-header">
+        <h2 id="cap-heading" class="card-title">核心能力状态</h2>
+      </div>
+      <ul class="cap-grid">
+        <li v-for="item in capabilityItems" :key="item.key" class="cap-item">
+          <div class="cap-item-head">
+            <span class="cap-name">{{ item.name }}</span>
+            <span class="tag" :class="item.active ? 'tag-perm' : 'tag-muted'">
+              {{ item.active ? '已启用' : '未启用' }}
+            </span>
+          </div>
+          <div class="cap-detail">{{ item.detail }}</div>
+          <button
+            v-if="item.actionLabel"
+            type="button"
+            class="btn btn-secondary btn-xs cap-action"
+            @click="item.action"
+          >
+            {{ item.actionLabel }}
+          </button>
+        </li>
+      </ul>
+    </section>
 
     <div class="card fade-in">
       <div class="card-header">
@@ -439,5 +556,73 @@ const providerDesc = {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   height: 14px;
+}
+
+.cap-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@container (max-width: 780px) {
+  .cap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 500px) {
+  .cap-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cap-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  min-width: 0;
+}
+
+.cap-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cap-name {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cap-detail {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+
+.cap-action {
+  align-self: flex-start;
+}
+
+.tag-muted {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+.btn-xs {
+  padding: 3px 9px;
+  font-size: 12px;
 }
 </style>
