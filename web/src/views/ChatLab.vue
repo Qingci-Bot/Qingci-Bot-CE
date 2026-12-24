@@ -33,10 +33,11 @@ let imgSeq = 0;
 function ensureActiveAssistantMessage() {
   let last = messages.value[messages.value.length - 1];
   if (!last || last.role !== 'assistant' || !last.streaming) {
-    last = { role: 'assistant', text: '', streaming: true, tools: [] };
+    last = { role: 'assistant', text: '', streaming: true, tools: [], attachments: [] };
     messages.value.push(last);
   }
   if (!Array.isArray(last.tools)) last.tools = [];
+  if (!Array.isArray(last.attachments)) last.attachments = [];
   return last;
 }
 
@@ -103,6 +104,13 @@ const {
           });
         }
       }
+      scrollDown();
+    } else if (data.type === 'attachment' && data.src) {
+      const target = ensureActiveAssistantMessage();
+      target.attachments.push({
+        mediaType: data.media_type === 'voice' ? 'voice' : 'image',
+        src: data.src,
+      });
       scrollDown();
     } else if (data.type === 'delta') {
       const last = messages.value[messages.value.length - 1];
@@ -450,6 +458,26 @@ function scrollDown() {
             <div class="chat-text">
               {{ m.text }}<span v-if="m.streaming" class="cursor">▋</span>
             </div>
+
+            <div
+              v-if="m.role === 'assistant' && m.attachments?.length"
+              class="assistant-attachments"
+            >
+              <template v-for="(att, ai) in m.attachments" :key="ai">
+                <img
+                  v-if="att.mediaType === 'image'"
+                  :src="att.src"
+                  alt="工具生成的图片"
+                  class="assistant-img"
+                />
+                <audio
+                  v-else-if="att.mediaType === 'voice'"
+                  controls
+                  :src="att.src"
+                  class="assistant-audio"
+                />
+              </template>
+            </div>
           </div>
         </div>
       </div>
@@ -737,6 +765,23 @@ function scrollDown() {
   border-radius: 6px;
   border: 1px solid var(--border-color);
   object-fit: cover;
+}
+.assistant-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.assistant-img {
+  max-width: 320px;
+  max-height: 280px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  object-fit: contain;
+}
+.assistant-audio {
+  max-width: 300px;
+  height: 36px;
 }
 .pending-images {
   display: flex;

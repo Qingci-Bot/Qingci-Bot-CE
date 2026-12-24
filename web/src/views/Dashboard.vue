@@ -94,6 +94,8 @@ const capabilityItems = computed(() => {
   if (voice?.tts_enabled) voiceParts.push(`TTS/${voice.tts_provider || 'edge'}`);
   const img = caps?.imagegen;
   const imgActive = Boolean(img?.active);
+  const rem = caps?.reminder;
+  const remActive = Boolean(rem?.active);
   const rlActive = Boolean(caps?.rate_limit?.enabled ?? store.config.rate_limit?.enabled);
   const filter = caps?.filter;
   const filterActive = Boolean(filter?.enabled ?? store.config.filter?.enabled);
@@ -146,6 +148,14 @@ const capabilityItems = computed(() => {
           : '未启用',
       actionLabel: '配置',
       action: () => router.push('/config'),
+    },
+    {
+      key: 'reminder',
+      name: '定时提醒',
+      active: remActive,
+      detail: remActive ? `待触发 ${rem?.pending ?? 0} 条` : '未启用',
+      actionLabel: hasPluginPage('reminder') ? '定时提醒' : '',
+      action: () => router.push({ path: '/plugins', query: { open: 'reminder' } }),
     },
     {
       key: 'rate_limit',

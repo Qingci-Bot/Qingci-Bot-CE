@@ -459,7 +459,8 @@ class ChatPlugin(PluginBase):
             if not images:
                 logger.info("图片解析失败，本次按纯文本回复（原始引用 %s）", ctx.images)
 
-        # 调用 LLM
+        # 调用 LLM（附带富媒体附件通道，让 image_generate / voice_speak 可随回复直接发图/语音）
+        tool_attachments: list[dict] = []
         reply = await self.llm.chat(
             message=message,
             message_type=ctx.message_type,
@@ -467,6 +468,8 @@ class ChatPlugin(PluginBase):
             user_id=ctx.user_id,
             images=images or None,
             system_prompt=system_prompt,
+            platform=ctx.platform or "",
+            attachments_out=tool_attachments,
         )
         if not reply:
             # LLM 调用失败（返回 None 或空字符串），不保存到 DB/广播
@@ -516,6 +519,10 @@ class ChatPlugin(PluginBase):
             )
         except Exception:
             logger.exception("广播消息失败")
+
+        # 若工具已直接产出了图片/语音等富媒体附件，以 v12 段数组一并发出（避免重复 TTS）
+        if tool_attachments:
+            return [{"type": "text", "data": {"text": reply}}, *tool_attachments]
 
         # 可选语音回复：按 voice.reply_mode（off / reply_voice / always）决定是否转语音段；
         # 文本版已入库并广播，确保消息日志可读；合成或转码失败时自动回退纯文本

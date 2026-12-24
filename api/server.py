@@ -447,6 +447,36 @@ def create_app() -> FastAPI:
                     except Exception:
                         logger.debug("推送工具调用事件失败", exc_info=True)
 
+                async def _on_attachment(seg: dict) -> None:
+                    try:
+                        seg_type = seg.get("type")
+                        seg_data = seg.get("data") or {}
+                        raw_src = str(seg_data.get("file") or seg_data.get("file_id") or "")
+                        if not raw_src:
+                            return
+                        if seg_type == "image":
+                            if raw_src.startswith("base64://"):
+                                src = f"data:image/png;base64,{raw_src[9:]}"
+                            elif raw_src.startswith(("http://", "https://", "data:image/")):
+                                src = raw_src
+                            else:
+                                return
+                            await ws.send_json(
+                                {"type": "attachment", "media_type": "image", "src": src}
+                            )
+                        elif seg_type == "voice":
+                            if raw_src.startswith("base64://"):
+                                src = f"data:audio/mpeg;base64,{raw_src[9:]}"
+                            elif raw_src.startswith(("http://", "https://", "data:audio/")):
+                                src = raw_src
+                            else:
+                                return
+                            await ws.send_json(
+                                {"type": "attachment", "media_type": "voice", "src": src}
+                            )
+                    except Exception:
+                        logger.debug("推送富媒体附件失败", exc_info=True)
+
                 stream = bot.llm.chat_stream(
                     message=message,
                     message_type="private",
@@ -454,6 +484,8 @@ def create_app() -> FastAPI:
                     system_prompt=system_prompt,
                     images=valid_images or None,
                     on_tool_event=_on_tool_event,
+                    platform="web",
+                    on_attachment=_on_attachment,
                 )
                 try:
                     async for chunk in stream:

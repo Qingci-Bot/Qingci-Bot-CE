@@ -229,5 +229,21 @@ def build_capability_prompt(bot: Any, *, llm: Any = None) -> str:
         else:
             lines.append("- AI 绘图：未启用（不要承诺帮用户生成图片）")
 
+    manager = getattr(bot, "plugin_manager", None)
+    reminder_plugin = (
+        manager.get("reminder") if manager is not None and hasattr(manager, "get") else None
+    )
+    if reminder_plugin is not None:
+        rem_fn = getattr(reminder_plugin, "get_status_summary", None)
+        rem_active = bool(
+            (rem_fn() or {}).get("active", False)
+            if callable(rem_fn)
+            else getattr(reminder_plugin, "enabled", True)
+        )
+        if rem_active:
+            lines.append(
+                "- 定时提醒：已启用（支持用自然语言或 /remind 设定一次性/周期提醒，到点主动推送）"
+            )
+
     lines.append(f"- 明确做不到：{_CANNOT_DO}")
     return "\n".join(lines)

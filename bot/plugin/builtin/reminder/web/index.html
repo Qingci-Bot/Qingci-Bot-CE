@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>定时提醒 · Qingci-Bot CE</title>
+<style>
+  :root {
+    --bg: #0b0f1a;
+    --bg-soft: #101728;
+    --panel: rgba(16, 23, 40, 0.85);
+    --border: rgba(148, 163, 184, 0.18);
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --text-mute: #64748b;
+    --cyan: #38bdf8;
+    --gold: #fbbf24;
+    --green: #34d399;
+    --red: #f87171;
+    --blue-bg: rgba(56, 189, 248, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-soft);
+  }
+  .brand h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .brand span { font-size: 11px; color: var(--text-mute); }
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+    color: var(--text-dim); background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+  }
+  .chip b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .btn {
+    border: 1px solid var(--border); background: rgba(15, 23, 42, 0.8);
+    color: var(--text); border-radius: 7px; padding: 6px 12px;
+    font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn.primary { background: var(--blue-bg); border-color: rgba(56, 189, 248, 0.4); color: var(--cyan); }
+  .btn.danger { border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
+  .main {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr;
+    gap: 12px; padding: 12px 16px 16px;
+  }
+  .card {
+    display: flex; flex-direction: column; min-height: 0;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--panel); overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
+  }
+  .form-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 12px; color: var(--text-dim); display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; background: rgba(15, 23, 42, 0.78); border: 1px solid var(--border);
+    border-radius: 7px; color: var(--text); font-family: inherit; font-size: 13px; padding: 7px 10px;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--cyan); outline: none; }
+  .table-wrap { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.1); text-align: left; }
+  th { color: var(--text-dim); font-weight: 600; background: rgba(15, 23, 42, 0.55); position: sticky; top: 0; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px;
+    border: 1px solid var(--border); color: var(--text-dim);
+  }
+  .badge.pending { color: var(--cyan); border-color: rgba(56, 189, 248, 0.4); background: var(--blue-bg); }
+  .badge.done { color: var(--green); border-color: rgba(52, 211, 153, 0.35); }
+  .badge.failed { color: var(--red); border-color: rgba(248, 113, 113, 0.35); }
+  .empty { color: var(--text-mute); font-size: 12px; padding: 24px; text-align: center; }
+  .toast {
+    position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; border-radius: 8px;
+    background: #1e293b; border: 1px solid var(--border); font-size: 12px; color: var(--text);
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 780px) { .main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>定时提醒</h1>
+      <span>一次性与周期性主动推送任务管理</span>
+    </div>
+    <div class="stats">
+      <span class="chip">状态 <b id="st-active">-</b></span>
+      <span class="chip">待触发 <b id="st-pending">0</b></span>
+      <button class="btn" id="btn-refresh" type="button">刷新</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <section class="card">
+      <div class="card-head"><span>新建提醒</span></div>
+      <form class="form-body" id="add-form">
+        <div>
+          <label for="f-user">目标用户 ID</label>
+          <input id="f-user" type="text" placeholder="QQ 号或 OpenID" required />
+        </div>
+        <div>
+          <label for="f-group">群 ID（可选，留空为私聊）</label>
+          <input id="f-group" type="text" placeholder="仅群聊提醒填写" />
+        </div>
+        <div>
+          <label for="f-when">时间表达式</label>
+          <input id="f-when" type="text" placeholder="如：10分钟后、明天下午3点半、每天 08:30" required />
+        </div>
+        <div>
+          <label for="f-content">提醒内容</label>
+          <textarea id="f-content" rows="3" placeholder="到点发送的提醒消息" required></textarea>
+        </div>
+        <button class="btn primary" type="submit">创建提醒</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span>提醒列表</span>
+        <select id="filter-status" style="width:auto;" aria-label="按状态筛选">
+          <option value="all">全部状态</option>
+          <option value="pending">待触发</option>
+          <option value="done">已完成</option>
+          <option value="cancelled">已取消</option>
+          <option value="failed">失败</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">对象</th>
+              <th scope="col">计划</th>
+              <th scope="col">内容</th>
+              <th scope="col">状态</th>
+              <th scope="col">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var API_BASE = '/api/plugin-web/reminder';
+  var STATUS_MAP = { pending: '待触发', done: '已完成', cancelled: '已取消', failed: '失败' };
+
+  function apiKey() {
+    try {
+      var k = localStorage.getItem('qingci_api_key') || '';
+      if (k) return k;
+    } catch (_) {}
+    return new URLSearchParams(location.search).get('token') || '';
+  }
+
+  function req(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({}, opts.headers || {});
+    var k = apiKey();
+    if (k) headers['X-API-Key'] = k;
+    if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers })).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) throw new Error(data.detail || ('HTTP ' + r.status));
+        return data;
+      });
+    });
+  }
+
+  function toast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  function render(items) {
+    var tbody = document.getElementById('tbody');
+    tbody.innerHTML = '';
+    if (!items.length) {
+      var tr = document.createElement('tr');
+      var td = document.createElement('td');
+      td.colSpan = 6;
+      td.className = 'empty';
+      td.textContent = '暂无提醒记录';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    items.forEach(function (item) {
+      var tr = document.createElement('tr');
+      var when = item.kind === 'once' ? String(item.run_at || '').slice(0, 19).replace('T', ' ') : ('cron: ' + item.cron_expr);
+      var scope = item.message_type === 'group' ? ('群 ' + item.group_id + ' @' + item.user_id) : ('私聊 ' + item.user_id);
+
+      [String(item.id), scope, when, item.content].forEach(function (txt) {
+        var td = document.createElement('td');
+        td.textContent = txt;
+        tr.appendChild(td);
+      });
+
+      var tdSt = document.createElement('td');
+      var badge = document.createElement('span');
+      badge.className = 'badge ' + item.status;
+      badge.textContent = STATUS_MAP[item.status] || item.status;
+      if (item.last_error) badge.title = item.last_error;
+      tdSt.appendChild(badge);
+      tr.appendChild(tdSt);
+
+      var tdOp = document.createElement('td');
+      tdOp.style.whiteSpace = 'nowrap';
+      if (item.status === 'pending') {
+        var bc = document.createElement('button');
+        bc.type = 'button';
+        bc.className = 'btn';
+        bc.style.marginRight = '6px';
+        bc.textContent = '取消';
+        bc.addEventListener('click', function () {
+          req('/cancel', { method: 'POST', body: JSON.stringify({ id: item.id }) })
+            .then(function () { toast('已取消 #' + item.id); refresh(); })
+            .catch(function (e) { toast('取消失败：' + e.message); });
+        });
+        tdOp.appendChild(bc);
+      }
+      var bd = document.createElement('button');
+      bd.type = 'button';
+      bd.className = 'btn danger';
+      bd.textContent = '删除';
+      bd.addEventListener('click', function () {
+        req('/delete', { method: 'POST', body: JSON.stringify({ id: item.id }) })
+          .then(function () { toast('已删除 #' + item.id); refresh(); })
+          .catch(function (e) { toast('删除失败：' + e.message); });
+      });
+      tdOp.appendChild(bd);
+      tr.appendChild(tdOp);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function refresh() {
+    var st = document.getElementById('filter-status').value;
+    req('/list?status=' + encodeURIComponent(st)).then(function (data) {
+      document.getElementById('st-active').textContent = data.active ? '已启用' : '未启用';
+      document.getElementById('st-pending').textContent = String(data.pending || 0);
+      render(data.items || []);
+    }).catch(function (e) {
+      toast('加载失败：' + e.message);
+    });
+  }
+
+  document.getElementById('add-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var payload = {
+      user_id: document.getElementById('f-user').value.trim(),
+      group_id: document.getElementById('f-group').value.trim(),
+      when: document.getElementById('f-when').value.trim(),
+      content: document.getElementById('f-content').value.trim()
+    };
+    req('/add', { method: 'POST', body: JSON.stringify(payload) }).then(function (res) {
+      toast('已创建提醒 #' + res.id);
+      document.getElementById('f-content').value = '';
+      refresh();
+    }).catch(function (err) {
+      toast('创建失败：' + err.message);
+    });
+  });
+
+  document.getElementById('filter-status').addEventListener('change', refresh);
+  document.getElementById('btn-refresh').addEventListener('click', refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>
