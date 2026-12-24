@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ....core.tasks import spawn_background_task
-from ....llm.tools import ToolRegistry, get_current_chat_context
+from ....llm.tools import ToolRegistry, add_reply_attachment, get_current_chat_context
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...rule import rate_limit
@@ -287,6 +287,9 @@ class ImageGenPlugin(PluginBase):
             )
         except Exception as e:
             return f"图片生成失败：{e}"
+        seg = {"type": "image", "data": {"file_id": url, "file": url}}
+        if add_reply_attachment(seg):
+            return "图片已生成并附带在本次回复中直接发送给用户，无需重复输出链接或 base64。"
         if url.startswith("base64://"):
             return (
                 "图片已生成（该绘图接口返回内联 base64 数据，无法直接以文本链接展示，"

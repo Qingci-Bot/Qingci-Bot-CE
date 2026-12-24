@@ -19,8 +19,9 @@ import json
 import logging
 import random
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 logger = logging.getLogger("qingci-bot.llm.tools")
 
@@ -33,6 +34,8 @@ class ChatCallContext:
     user_id: int | str
     group_id: int | str
     message_type: str
+    platform: str = ""
+    attachments: list[dict[str, Any]] = field(default_factory=list)
 
 
 current_chat_context: contextvars.ContextVar[ChatCallContext | None] = contextvars.ContextVar(
@@ -43,6 +46,35 @@ current_chat_context: contextvars.ContextVar[ChatCallContext | None] = contextva
 def get_current_chat_context() -> ChatCallContext | None:
     """读取当前协程中的聊天调用上下文（未在 chat/chat_stream 内则返回 None）"""
     return current_chat_context.get()
+
+
+def add_reply_attachment(segment: dict[str, Any], *, max_attachments: int = 8) -> bool:
+    """向当前对话回复附带一个 v12 富媒体消息段（图片/语音等）
+
+    仅在 chat()/chat_stream() 协程上下文内生效，供 Function Calling 工具直接产出
+    富媒体回复，无需把原始 base64 或大段链接塞进模型上下文。
+    """
+    ctx = current_chat_context.get()
+    if ctx is None:
+        return False
+    if not isinstance(segment, dict):
+        return False
+    seg_type = segment.get("type")
+    seg_data = segment.get("data")
+    if not isinstance(seg_type, str) or not seg_type.strip() or not isinstance(seg_data, dict):
+        return False
+    if len(ctx.attachments) >= max(1, int(max_attachments)):
+        return False
+    ctx.attachments.append(segment)
+    return True
+
+
+def get_reply_attachments() -> list[dict[str, Any]]:
+    """返回当前对话上下文已附带的富媒体消息段浅拷贝"""
+    ctx = current_chat_context.get()
+    if ctx is None:
+        return []
+    return list(ctx.attachments)
 
 
 class ToolRegistry:

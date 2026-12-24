@@ -112,4 +112,21 @@ describe('views/ChatLab', () => {
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('.memory-panel')).not.toBeNull();
   });
+
+  it('收到 attachment 帧时渲染工具生成的图片与语音控件', async () => {
+    mountChatLab();
+    await nextTick();
+
+    const emit = (payload) => wsMessageHandler({ data: JSON.stringify(payload) });
+    emit({ type: 'delta', text: '已生成图片和语音' });
+    emit({ type: 'attachment', media_type: 'image', src: 'data:image/png;base64,QUJD' });
+    emit({ type: 'attachment', media_type: 'voice', src: 'data:audio/mpeg;base64,REVF' });
+    emit({ type: 'done' });
+    await nextTick();
+
+    const img = document.querySelector('img.assistant-img');
+    const audio = document.querySelector('audio.assistant-audio');
+    expect(img?.getAttribute('src')).toBe('data:image/png;base64,QUJD');
+    expect(audio?.getAttribute('src')).toBe('data:audio/mpeg;base64,REVF');
+  });
 });

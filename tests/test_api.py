@@ -371,7 +371,15 @@ def test_ws_chat_tool_events_and_image_validation(monkeypatch):
 
     class _FakeLLM:
         async def chat_stream(
-            self, *, message, message_type, user_id, system_prompt, images, on_tool_event
+            self,
+            *,
+            message,
+            message_type,
+            user_id,
+            system_prompt,
+            images,
+            on_tool_event,
+            **kwargs,
         ):
             captured_images.append((message, images))
             await on_tool_event(

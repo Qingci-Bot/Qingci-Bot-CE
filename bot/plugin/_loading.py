@@ -31,6 +31,7 @@ _BUILTIN_PLUGINS: tuple[str, ...] = (
     "imagegen",
     "knowledge",
     "memory",
+    "reminder",
     "voice",
 )
 

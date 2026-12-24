@@ -82,7 +82,11 @@ else:
 # 探测目录，冻结后必须让这个目录真实存在于产物里，否则「记忆星图」入口点开是空白。
 # 目录不存在时跳过（例如从裁剪过的源码树构建），不让构建失败。
 _plugin_web_datas = []
-for _pdir in ('bot/plugin/builtin/memory/web', 'bot/plugin/builtin/knowledge/web'):
+for _pdir in (
+    'bot/plugin/builtin/memory/web',
+    'bot/plugin/builtin/knowledge/web',
+    'bot/plugin/builtin/reminder/web',
+):
     if os.path.isdir(_pdir):
         _plugin_web_datas.append((_pdir, _pdir))
         print(f"[spec] bundling plugin web page -> {_pdir}")
@@ -135,6 +139,10 @@ a = Analysis(
         'bot.plugin.builtin.memory',
         'bot.plugin.builtin.memory.store',
         'bot.plugin.builtin.memory.extract',
+        'bot.plugin.builtin.reminder',
+        'bot.plugin.builtin.reminder.store',
+        'bot.plugin.builtin.reminder.parser',
+        'bot.plugin.builtin.voice',
         # ---- 新功能模块（延迟导入，modulegraph 不会自动收集）----
         'bot.core.message',          # 类型化消息构造器（Message/MessageSegment）
         'bot.llm.mcp',               # MCP 桥接（setup_mcp_tools 内延迟导入）

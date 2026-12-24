@@ -181,6 +181,10 @@ def test_capability_and_disabled_plugin_metrics_exported():
             status="loaded",
             get_status_summary=lambda: {"active": True},
         ),
+        "reminder": SimpleNamespace(
+            status="loaded",
+            get_status_summary=lambda: {"active": True, "pending": 3},
+        ),
     }
 
     class _CapManager(_FakeManager):
@@ -194,9 +198,11 @@ def test_capability_and_disabled_plugin_metrics_exported():
     out = render_metrics(_fake_bot(plugin_manager=_CapManager()))
     lines = _lines(out)
 
-    assert "qingci_bot_plugins_loaded 2" in lines
+    assert "qingci_bot_plugins_loaded 3" in lines
     assert "qingci_bot_plugins_disabled 1" in lines
     assert "qingci_bot_rag_active 1" in lines
     assert "qingci_bot_rag_chunks 7" in lines
     assert "qingci_bot_voice_active 0" in lines
     assert "qingci_bot_imagegen_active 1" in lines
+    assert "qingci_bot_reminder_active 1" in lines
+    assert "qingci_bot_reminder_pending 3" in lines

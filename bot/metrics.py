@@ -270,4 +270,10 @@ def render_metrics(bot: QingciBot | None) -> str:
         img_active = bool(img_cfg is not None and getattr(img_cfg, "enabled", False))
     c.gauge("qingci_bot_imagegen_active", 1 if img_active else 0, "AI 绘图服务是否激活")
 
+    rem_st = _plugin_summary("reminder")
+    rem_active = bool(rem_st.get("active", False)) if rem_st is not None else False
+    rem_pending = int(rem_st.get("pending", 0) or 0) if rem_st is not None else 0
+    c.gauge("qingci_bot_reminder_active", 1 if rem_active else 0, "定时提醒服务是否激活")
+    c.gauge("qingci_bot_reminder_pending", rem_pending, "待触发的定时提醒数")
+
     return c.render()

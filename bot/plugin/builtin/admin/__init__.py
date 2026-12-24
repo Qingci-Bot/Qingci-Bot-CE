@@ -191,6 +191,10 @@ class AdminPlugin(PluginBase):
         if img and img.get("active"):
             lines.append(f"  AI 绘图: 已启用（{img.get('model', 'dall-e-3')}）")
 
+        rem = _summary("reminder")
+        if rem and rem.get("active"):
+            lines.append(f"  定时提醒: 已启用（待触发 {rem.get('pending', 0)} 条）")
+
         return lines
 
     async def _memory_status_line(self) -> str:

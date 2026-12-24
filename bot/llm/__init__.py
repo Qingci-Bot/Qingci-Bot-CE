@@ -11,8 +11,10 @@ from .manager import LLMManager
 from .tools import (
     ChatCallContext,
     ToolRegistry,
+    add_reply_attachment,
     current_chat_context,
     get_current_chat_context,
+    get_reply_attachments,
     register_builtin_tools,
 )
 
@@ -22,8 +24,10 @@ __all__ = [
     "LiteLLMAdapter",
     "LLMManager",
     "ToolRegistry",
+    "add_reply_attachment",
     "current_chat_context",
     "get_current_chat_context",
+    "get_reply_attachments",
     "register_builtin_tools",
     "EventBuffer",
     "register_event_tools",

@@ -1031,6 +1031,10 @@ class QingciBot:
                 else "dall-e-3",
             }
 
+        reminder_st = _plugin_summary("reminder")
+        if reminder_st is None:
+            reminder_st = {"enabled": False, "active": False, "pending": 0}
+
         words_count = 0
         if getattr(self, "sensitive_filter", None) is not None:
             words_count = len(getattr(self.sensitive_filter, "words", ()) or ())
@@ -1039,6 +1043,7 @@ class QingciBot:
             "knowledge": knowledge_st,
             "voice": voice_st,
             "imagegen": image_st,
+            "reminder": reminder_st,
             "rate_limit": {"enabled": bool(getattr(self, "rate_limiter", None) is not None)},
             "filter": {
                 "enabled": bool(getattr(self.config.filter, "enabled", False)),

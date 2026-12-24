@@ -724,6 +724,8 @@ class LLMManager:
         images: list[str] | None = None,
         system_prompt: str | None = None,
         source: str = "chat",
+        platform: str = "",
+        attachments_out: list[dict[str, Any]] | None = None,
     ) -> str | None:
         """同步聊天（返回完整回复，失败时返回 None）
 
@@ -776,14 +778,14 @@ class LLMManager:
                 message,
                 system_prompt if system_prompt is not None else self._config.system_prompt,
             )
-            ctx_token = current_chat_context.set(
-                ChatCallContext(
-                    session_key=key,
-                    user_id=user_id,
-                    group_id=group_id if message_type == "group" else 0,
-                    message_type=message_type,
-                )
+            call_ctx = ChatCallContext(
+                session_key=key,
+                user_id=user_id,
+                group_id=group_id if message_type == "group" else 0,
+                message_type=message_type,
+                platform=platform,
             )
+            ctx_token = current_chat_context.set(call_ctx)
             try:
                 if use_tools:
                     reply, usage = await self.chat_with_tools(
@@ -872,6 +874,9 @@ class LLMManager:
                 )
                 return None
 
+            if attachments_out is not None and call_ctx.attachments:
+                attachments_out.extend(call_ctx.attachments)
+
             # 保存 assistant 回复（先等用户消息落库保证 DB 写入顺序，再写回复）
             if self._db is not None:
                 await _wait_user_saved()
@@ -895,6 +900,9 @@ class LLMManager:
         system_prompt: str | None = None,
         images: list[str] | None = None,
         on_tool_event: Callable[[dict[str, Any]], Any] | None = None,
+        platform: str = "",
+        attachments_out: list[dict[str, Any]] | None = None,
+        on_attachment: Callable[[dict[str, Any]], Any] | None = None,
     ) -> AsyncGenerator[str, None]:
         """流式聊天（逐段返回增量文本）
 
@@ -946,14 +954,14 @@ class LLMManager:
                 message,
                 system_prompt if system_prompt is not None else self._config.system_prompt,
             )
-            ctx_token = current_chat_context.set(
-                ChatCallContext(
-                    session_key=key,
-                    user_id=user_id,
-                    group_id=group_id if message_type == "group" else 0,
-                    message_type=message_type,
-                )
+            call_ctx = ChatCallContext(
+                session_key=key,
+                user_id=user_id,
+                group_id=group_id if message_type == "group" else 0,
+                message_type=message_type,
+                platform=platform,
             )
+            ctx_token = current_chat_context.set(call_ctx)
             try:
                 use_tools = bool(
                     self._config.enable_tools
@@ -1002,6 +1010,17 @@ class LLMManager:
                 logger.error(f"LLM 流式调用失败: {e}, key={key}, model={self._config.model}")
                 # 不 yield 错误信息，避免污染内容流
             finally:
+                if success and full_reply and call_ctx.attachments:
+                    if attachments_out is not None:
+                        attachments_out.extend(call_ctx.attachments)
+                    if on_attachment is not None:
+                        for seg in call_ctx.attachments:
+                            try:
+                                res = on_attachment(seg)
+                                if inspect.isawaitable(res):
+                                    await res
+                            except Exception:
+                                logger.debug("富媒体附件回调异常", exc_info=True)
                 current_chat_context.reset(ctx_token)
 
             # 清理逻辑：依据 success 标志决定保存回复还是回滚用户消息

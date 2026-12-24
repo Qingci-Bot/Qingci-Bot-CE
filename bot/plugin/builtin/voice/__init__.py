@@ -13,9 +13,11 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from ....audio import EDGE_VOICES, VoiceService, build_voice_segment
+from ....llm.tools import ToolRegistry, add_reply_attachment, get_current_chat_context
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...rule import rate_limit
@@ -35,6 +37,92 @@ class VoicePlugin(PluginBase):
     def __init__(self) -> None:
         super().__init__()
         self._runtime_disabled: bool = False
+        self._registered_tools: dict[str, Callable[..., Any]] = {}
+
+    def _resolve_tool_registry(self) -> ToolRegistry | None:
+        registry = self.tool_registry
+        if registry is None and self.bot is not None:
+            registry = getattr(self.bot, "tool_registry", None)
+        if registry is None and self.llm is not None:
+            registry = getattr(self.llm, "tool_registry", None)
+        return registry
+
+    def _is_tts_active(self) -> bool:
+        voice_cfg = self._voice_cfg()
+        return bool(
+            self.enabled
+            and not self._runtime_disabled
+            and voice_cfg is not None
+            and getattr(voice_cfg, "enabled", False)
+            and getattr(getattr(voice_cfg, "tts", None), "enabled", False)
+        )
+
+    def _sync_runtime_bindings(self) -> None:
+        if self._is_tts_active():
+            self._register_llm_tools()
+        else:
+            self._unregister_llm_tools()
+
+    def _register_llm_tools(self) -> None:
+        registry = self._resolve_tool_registry()
+        if registry is None:
+            return
+        handler = self._tool_voice_speak
+        try:
+            registry.register(
+                name="voice_speak",
+                description=(
+                    "将一段回复文本合成为语音并随本次回复发送。"
+                    "当用户明确要求发语音、读出来或用语音回复时调用。"
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "text": {
+                            "type": "string",
+                            "description": "要合成为语音朗读的文本内容",
+                        }
+                    },
+                    "required": ["text"],
+                },
+                handler=handler,
+                replace=True,
+            )
+            self._registered_tools["voice_speak"] = handler
+        except Exception:
+            logger.exception("注册语音工具 voice_speak 失败")
+
+    def _unregister_llm_tools(self) -> None:
+        if not self._registered_tools:
+            return
+        registry = self._resolve_tool_registry()
+        if registry is not None:
+            for tool_name, handler in list(self._registered_tools.items()):
+                try:
+                    registry.unregister(tool_name, handler=handler)
+                except TypeError:
+                    registry.unregister(tool_name)
+                except Exception:
+                    logger.debug(f"注销语音工具 {tool_name} 失败", exc_info=True)
+        self._registered_tools.clear()
+
+    async def _tool_voice_speak(self, text: str) -> str:
+        """LLM 可调用的语音合成工具：直接通过附件通道随回复发语音"""
+        if not self._is_tts_active():
+            return "语音合成功能当前未启用。"
+        content = (text or "").strip()
+        if not content:
+            return "请提供要朗读的文本。"
+        call_ctx = get_current_chat_context()
+        platform = call_ctx.platform if call_ctx is not None else ""
+        try:
+            audio_bytes, _ = await self.service_synthesize(content, platform)
+        except Exception as e:
+            return f"语音合成失败：{e}"
+        seg = build_voice_segment(audio_bytes)[0]
+        if add_reply_attachment(seg):
+            return "语音已合成并附带在本次回复中发送给用户。"
+        return "语音已合成（当前环境不支持直接附带语音段，请使用 /tts 命令）。"
 
     def _voice_cfg(self) -> Any:
         cfg = getattr(self.bot, "config", None) if self.bot is not None else self.config
@@ -81,6 +169,7 @@ class VoicePlugin(PluginBase):
         self.export("transcribe", self.service_transcribe)
         self.export("list_voices", self.service_list_voices)
         self.export("status", self.get_status_summary)
+        self._sync_runtime_bindings()
         if self.matchers is None:
             self.matchers = []
         self.matchers.append(
@@ -93,18 +182,21 @@ class VoicePlugin(PluginBase):
         )
 
     async def on_unload(self):
+        self._unregister_llm_tools()
         logger.info("语音插件已卸载")
 
     async def on_disable(self) -> None:
         self._runtime_disabled = True
+        self._unregister_llm_tools()
         logger.info("语音插件已禁用（对话语音收发同步停用）")
 
     async def on_enable(self) -> None:
         self._runtime_disabled = False
+        self._sync_runtime_bindings()
         logger.info("语音插件已启用")
 
     async def on_config_update(self) -> None:
-        return None
+        self._sync_runtime_bindings()
 
     # ============ 跨插件导出服务（exports） ============
 
