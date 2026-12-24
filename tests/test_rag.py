@@ -211,6 +211,8 @@ async def test_keyword_reload_async_keeps_index(tmp_path):
 
 async def test_vector_store_namespace_isolation_and_legacy_table(tmp_path, monkeypatch):
     """VectorKnowledgeStore 支持命名空间隔离并兼容旧版无 namespace 列 LanceDB 表"""
+    pytest.importorskip("lancedb")
+    pa = pytest.importorskip("pyarrow")
     store = VectorKnowledgeStore(root=tmp_path / "vkb", chunk_size=200, chunk_overlap=20)
 
     def _fake_vec(text: str) -> list[float]:
@@ -236,8 +238,6 @@ async def test_vector_store_namespace_isolation_and_legacy_table(tmp_path, monke
     assert all(c.namespace == "group_100" for c, _ in hits)
 
     # 验证旧表（无 namespace 列）在非 global 仅查时返回空、global 查询正常
-    import pyarrow as pa
-
     legacy_store = VectorKnowledgeStore(root=tmp_path / "legacy", chunk_size=200, chunk_overlap=20)
     monkeypatch.setattr(legacy_store, "_embed", _fake_embed)
     db = legacy_store._get_db()
@@ -262,6 +262,8 @@ async def test_vector_store_namespace_isolation_and_legacy_table(tmp_path, monke
 
 async def test_hybrid_store_rrf_alpha_and_fallback(tmp_path, monkeypatch):
     """HybridKnowledgeStore 支持 RRF 融合、alpha 权重与向量故障自动降级 BM25"""
+    pytest.importorskip("lancedb")
+    pytest.importorskip("pyarrow")
     store = HybridKnowledgeStore(
         root=tmp_path / "hkb",
         chunk_size=200,

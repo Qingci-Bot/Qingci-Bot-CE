@@ -326,8 +326,11 @@ async def test_reload_runtime_services_rebuilds_rag_hybrid_and_rate_limiter(tmp_
     bot.config.config.rate_limit.enabled = True
     await bot.reload_runtime_services()
 
+    import importlib.util
+
+    expected_mode = "hybrid" if importlib.util.find_spec("lancedb") is not None else "keyword"
     assert bot.knowledge_store is not None
-    assert bot.knowledge_store.mode == "hybrid"
+    assert bot.knowledge_store.mode == expected_mode
     assert bot.knowledge_store.chunk_count >= 1
     assert dummy_plugin.knowledge_store is bot.knowledge_store
     assert bot.rate_limiter is not None
