@@ -551,16 +551,17 @@ class LogConfig(BaseModel):
 class RAGConfig(BaseModel):
     """知识库（RAG）配置（默认关闭）
 
-    支持两种检索模式：
-    - keyword: 纯 Python 关键词检索，无外部依赖，适合小规模文档
+    支持三种检索模式：
+    - keyword: 纯 Python BM25 关键词检索，无外部依赖，适合小规模文档
     - vector:  LanceDB 向量检索 + litellm embedding，语义匹配更精准
+    - hybrid:  BM25 + 向量并发检索 + 加权 Reciprocal Rank Fusion（向量异常自动降级 BM25）
     """
 
     model_config = {"extra": "ignore"}
 
     enabled: bool = False
-    mode: Literal["keyword", "vector"] = "keyword"  # 检索模式
-    embedding_model: str = ""  # 向量模型（vector 模式使用，如 text-embedding-3-small）
+    mode: Literal["keyword", "vector", "hybrid"] = "keyword"  # 检索模式
+    embedding_model: str = ""  # 向量模型（vector/hybrid 模式使用，如 text-embedding-3-small）
     embedding_api_url: str = ""  # 向量 API 地址（留空复用 llm.api_url）
     embedding_api_key: str = ""  # 向量 API Key（留空复用 llm.api_key）
     top_k: int = 3  # 检索时返回的最相关条目数
@@ -568,7 +569,10 @@ class RAGConfig(BaseModel):
     chunk_size: int = 400  # 文档分块大小（字符数）
     chunk_overlap: int = 50  # 相邻分块重叠字符数
     max_inject_chars: int = 800  # 注入 system_prompt 的参考资料长度上限（字符）
-    collection_name: str = "qingci_knowledge"  # LanceDB 集合名（vector 模式使用）
+    collection_name: str = "qingci_knowledge"  # LanceDB 集合名（vector/hybrid 模式使用）
+    hybrid_alpha: float = 0.5  # hybrid 模式向量权重（0=纯 BM25，1=纯向量）
+    rrf_k: int = 60  # hybrid 模式 RRF 融合平滑常数
+    include_global: bool = True  # 群聊检索命名空间知识库时是否同时包含 global 公共文档
 
 
 class MarketConfig(BaseModel):

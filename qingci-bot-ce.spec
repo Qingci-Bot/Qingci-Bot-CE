@@ -152,6 +152,8 @@ a = Analysis(
         # ---- 向量知识库（VectorKnowledgeStore 内延迟导入）----
         'lancedb',
         'pyarrow',
+        'bot.rag.extractors',
+        'pypdf',
         # ---- desktop 导出（Python 侧桌面辅助：跨进程重启助手 / 单实例互斥） ----
         'desktop.py.relaunch',
         'desktop.py.single_instance',

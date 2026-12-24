@@ -48,6 +48,8 @@ dependencies = [
     "filelock>=4.3.0,<5",
     "apscheduler>=3.10,<4",
     "mcp>=1.6,<2",
+    # 纯 Python PDF 文本提取，供 RAG 文件上传导入使用
+    "pypdf>=5.0,<7",
 ]
 
 [project.scripts]

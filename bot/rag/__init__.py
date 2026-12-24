@@ -2,8 +2,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Additional terms under GPLv3 Section 7: see NOTICE
 
-"""轻量知识库（RAG）模块 - 基于本地文件的关键词检索"""
+"""轻量知识库（RAG）模块 - 支持 BM25 关键词、向量与混合检索及命名空间隔离"""
 
-from .knowledge import KnowledgeChunk, KnowledgeStore
+from .knowledge import (
+    ALL_NAMESPACES,
+    DEFAULT_NAMESPACE,
+    HybridKnowledgeStore,
+    KeywordKnowledgeStore,
+    KnowledgeChunk,
+    KnowledgeStore,
+    VectorKnowledgeStore,
+    group_namespace,
+    normalize_namespace,
+)
 
-__all__ = ["KnowledgeChunk", "KnowledgeStore"]
+__all__ = [
+    "ALL_NAMESPACES",
+    "DEFAULT_NAMESPACE",
+    "HybridKnowledgeStore",
+    "KeywordKnowledgeStore",
+    "KnowledgeChunk",
+    "KnowledgeStore",
+    "VectorKnowledgeStore",
+    "group_namespace",
+    "normalize_namespace",
+]

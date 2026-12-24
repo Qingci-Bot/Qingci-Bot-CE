@@ -27,10 +27,21 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   }
+  .visually-hidden {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    white-space: nowrap;
+  }
   #app {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    min-height: 100%;
   }
   header {
     display: flex;
@@ -62,8 +73,10 @@
     font-size: 12px;
     cursor: pointer;
     font-family: inherit;
+    min-height: 32px;
   }
   .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   .btn.primary { background: var(--blue-bg); border-color: rgba(56, 189, 248, 0.4); color: var(--cyan); }
   .btn.danger { border-color: rgba(248, 113, 113, 0.35); color: var(--red); }
   .toolbar {
@@ -72,7 +85,24 @@
     border-bottom: 1px solid var(--border);
     background: rgba(16, 23, 40, 0.6);
   }
-  input[type='text'], input[type='search'], textarea {
+  .ns-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11, 15, 26, 0.55);
+  }
+  .ns-group {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-dim);
+  }
+  .check-label {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-dim);
+    cursor: pointer;
+    user-select: none;
+  }
+  .check-label input { accent-color: var(--cyan); }
+  input[type='text'], input[type='search'], select, textarea {
     background: rgba(15, 23, 42, 0.78);
     border: 1px solid var(--border);
     border-radius: 7px;
@@ -82,8 +112,60 @@
     padding: 7px 10px;
     outline: none;
   }
-  input:focus, textarea:focus { border-color: var(--cyan); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    border-color: var(--cyan);
+    outline: 2px solid rgba(56, 189, 248, 0.45);
+    outline-offset: 1px;
+  }
+  .search-form {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;
+  }
   .search-input { flex: 1; min-width: 200px; }
+  .ns-new-form {
+    display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap;
+  }
+  .ns-input { width: 180px; }
+  .upload-wrap {
+    margin: 12px 16px 0;
+  }
+  .dropzone {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px;
+    border: 1.5px dashed rgba(148, 163, 184, 0.35);
+    border-radius: 10px;
+    background: rgba(16, 23, 40, 0.5);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.is-dragover {
+    border-color: var(--cyan);
+    background: rgba(56, 189, 248, 0.12);
+  }
+  .dropzone-label {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    background: var(--blue-bg);
+    color: var(--cyan);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #file-input:focus-visible + .dropzone-label {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+  }
+  .dropzone-meta {
+    display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px;
+    font-size: 12px; color: var(--text-dim);
+  }
+  .dropzone-meta small { color: var(--text-mute); font-size: 11px; }
+  .upload-status {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--green);
+    min-height: 16px;
+  }
+  .upload-status.is-error { color: var(--red); }
   .notice {
     margin: 12px 16px 0;
     padding: 10px 12px;
@@ -102,18 +184,35 @@
     border: 1px solid var(--border);
     background: var(--panel);
     display: none;
-    max-height: 180px;
+    max-height: 200px;
     overflow-y: auto;
   }
   .search-results.show { display: block; }
-  .hit { padding: 6px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-size: 12px; }
+  .hit { padding: 7px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); font-size: 12px; line-height: 1.5; }
   .hit:last-child { border-bottom: 0; }
   .hit b { color: var(--cyan); }
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    background: rgba(148, 163, 184, 0.1);
+    margin-right: 6px;
+  }
+  .badge.score {
+    color: var(--green);
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(52, 211, 153, 0.08);
+    margin-left: 6px;
+    margin-right: 0;
+  }
   .main {
     flex: 1;
-    min-height: 0;
+    min-height: 360px;
     display: grid;
-    grid-template-columns: 280px 1fr;
+    grid-template-columns: 300px 1fr;
     gap: 12px;
     padding: 12px 16px 16px;
   }
@@ -130,6 +229,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     font-size: 13px;
@@ -149,9 +249,18 @@
     border-radius: 7px;
     cursor: pointer;
     font-size: 13px;
+    border: 0;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
   }
   .doc-item:hover { background: rgba(148, 163, 184, 0.08); }
+  .doc-item:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
   .doc-item.active { background: var(--blue-bg); color: var(--cyan); }
+  .doc-title-wrap { display: flex; align-items: center; min-width: 0; flex: 1; }
+  .doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .doc-meta { font-size: 11px; color: var(--text-mute); white-space: nowrap; }
   .editor-body {
     flex: 1;
@@ -161,9 +270,16 @@
     padding: 12px;
     min-height: 0;
   }
-  .editor-row { display: flex; gap: 8px; align-items: center; }
-  .editor-row input { flex: 1; }
-  .editor-area { flex: 1; min-height: 180px; resize: none; line-height: 1.55; }
+  .field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field-row label {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .editor-area { flex: 1; min-height: 220px; resize: vertical; line-height: 1.55; }
   .empty { color: var(--text-mute); font-size: 12px; padding: 18px 12px; text-align: center; }
   .toast {
     position: fixed; right: 16px; bottom: 16px;
@@ -173,8 +289,9 @@
     opacity: 0; pointer-events: none; transition: opacity 0.2s;
   }
   .toast.show { opacity: 1; }
-  @media (max-width: 720px) {
+  @media (max-width: 780px) {
     .main { grid-template-columns: 1fr; }
+    .ns-new-form { margin-left: 0; }
   }
 </style>
 </head>
@@ -183,11 +300,12 @@
   <header>
     <div class="brand">
       <h1>知识库管理</h1>
-      <span>RAG 文档索引与检索调试</span>
+      <span>多格式导入 · BM25 / 向量混合检索 · 命名空间隔离</span>
     </div>
     <div class="stats">
       <span class="chip">状态 <b id="st-active">-</b></span>
       <span class="chip">模式 <b id="st-mode">-</b></span>
+      <span class="chip">空间 <b id="st-ns">1</b></span>
       <span class="chip">文档 <b id="st-docs">0</b></span>
       <span class="chip">分块 <b id="st-chunks">0</b></span>
       <button class="btn primary" id="btn-new" type="button">新建文档</button>
@@ -195,14 +313,77 @@
     </div>
   </header>
 
-  <div class="toolbar">
-    <input id="q" class="search-input" type="search" placeholder="输入问题或关键词调试检索命中..." />
-    <button class="btn primary" id="btn-search" type="button">检索调试</button>
-    <button class="btn" id="btn-clear-search" type="button">清除结果</button>
+  <div class="ns-bar">
+    <div class="ns-group">
+      <label for="ns-select">当前命名空间：</label>
+      <select id="ns-select" name="namespace"></select>
+      <label class="check-label" for="chk-include-global" id="wrap-include-global">
+        <input id="chk-include-global" type="checkbox" checked />
+        <span>检索时包含 global</span>
+      </label>
+    </div>
+    <form id="ns-create-form" class="ns-new-form">
+      <label class="visually-hidden" for="ns-new-input">新建命名空间或群号</label>
+      <input
+        id="ns-new-input"
+        class="ns-input"
+        type="text"
+        placeholder="群号或命名空间（如 123456）"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck="false"
+      />
+      <button class="btn" type="submit">切换 / 新建空间</button>
+    </form>
   </div>
 
-  <div class="notice" id="rag-notice">知识库当前未启用。请在配置中开启 rag.enabled 后点击重新索引或保存配置。</div>
-  <div class="search-results" id="search-results"></div>
+  <div class="toolbar">
+    <search>
+      <form id="search-form" class="search-form">
+        <label class="visually-hidden" for="q">检索关键词或问题</label>
+        <input
+          id="q"
+          name="q"
+          class="search-input"
+          type="search"
+          placeholder="输入问题或关键词调试检索命中（自动按当前命名空间隔离）..."
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+        <button class="btn primary" id="btn-search" type="submit">检索调试</button>
+        <button class="btn" id="btn-clear-search" type="button">清除结果</button>
+      </form>
+    </search>
+  </div>
+
+  <div class="notice" id="rag-notice" role="status" aria-live="polite">
+    知识库当前未启用。请在 WebUI「LLM 配置 → 知识库（RAG）」中开启后保存配置。
+  </div>
+
+  <div class="upload-wrap">
+    <div class="dropzone" id="dropzone">
+      <div class="dropzone-meta">
+        <span>拖拽文件到此处，或点击右侧按钮上传导入到当前命名空间（<b id="upload-ns-label">global</b>）</span>
+        <small id="upload-hint">支持 .txt / .md / .markdown / .docx / .pdf / .html / .htm / .csv / .json（单文件最大 10MB）</small>
+      </div>
+      <label class="check-label" for="chk-overwrite">
+        <input id="chk-overwrite" type="checkbox" />
+        <span>覆盖同名文档</span>
+      </label>
+      <input
+        id="file-input"
+        class="visually-hidden"
+        type="file"
+        multiple
+        accept=".txt,.md,.markdown,.docx,.pdf,.html,.htm,.csv,.json"
+      />
+      <label class="dropzone-label" for="file-input">选择文件上传</label>
+    </div>
+    <div class="upload-status" id="upload-status" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="search-results" id="search-results" aria-live="polite"></div>
 
   <div class="main">
     <section class="card">
@@ -222,20 +403,38 @@
         </div>
       </div>
       <div class="editor-body">
-        <div class="editor-row">
-          <input id="doc-name" type="text" placeholder="文档名称（支持中文、字母、数字、下划线、短横线）" />
+        <div class="field-row">
+          <label for="doc-name">文档名称（当前写入空间：<b id="editor-ns-label">global</b>）</label>
+          <input
+            id="doc-name"
+            type="text"
+            placeholder="支持中文、字母、数字、下划线、短横线"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+          />
         </div>
-        <textarea id="doc-content" class="editor-area" placeholder="输入知识库文档正文（Markdown 或纯文本）..."></textarea>
+        <div class="field-row" style="flex:1;min-height:0;">
+          <label for="doc-content">文档正文（Markdown 或纯文本）</label>
+          <textarea id="doc-content" class="editor-area" placeholder="输入知识库文档正文..."></textarea>
+        </div>
       </div>
     </section>
   </div>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
   var API_BASE = '/api/plugin-web/knowledge';
-  var state = { items: [], selected: null, overwrite: false };
+  var state = {
+    namespace: 'global',
+    namespaces: [{ name: 'global', documents: 0, chunks: 0 }],
+    items: [],
+    selected: null,
+    selectedNs: 'global',
+    overwrite: false,
+  };
 
   function apiKey() {
     try {
@@ -251,7 +450,8 @@
     var headers = Object.assign({}, opts.headers || {});
     var k = apiKey();
     if (k) headers['X-API-Key'] = k;
-    if (opts.body && !headers['Content-Type']) {
+    var isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+    if (opts.body && !isForm && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
     return fetch(API_BASE + path, Object.assign({}, opts, { headers: headers })).then(function (r) {
@@ -269,7 +469,42 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2400);
+    toast._t = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function activeWriteNamespace() {
+    if (state.namespace === '*') return state.selectedNs || 'global';
+    return state.namespace || 'global';
+  }
+
+  function syncNsLabels() {
+    var writeNs = activeWriteNamespace();
+    document.getElementById('upload-ns-label').textContent = writeNs;
+    document.getElementById('editor-ns-label').textContent = writeNs;
+    document.getElementById('wrap-include-global').style.display =
+      state.namespace === 'global' || state.namespace === '*' ? 'none' : 'inline-flex';
+  }
+
+  function renderNamespaces() {
+    var sel = document.getElementById('ns-select');
+    var names = state.namespaces.slice();
+    if (state.namespace !== '*' && !names.some(function (n) { return n.name === state.namespace; })) {
+      names.push({ name: state.namespace, documents: 0, chunks: 0 });
+    }
+    sel.innerHTML = '';
+    names.forEach(function (n) {
+      var opt = document.createElement('option');
+      opt.value = n.name;
+      var label = n.name === 'global' ? 'global（全局公共）' : n.name;
+      opt.textContent = label + ' (' + (n.documents || 0) + ' 篇)';
+      sel.appendChild(opt);
+    });
+    var allOpt = document.createElement('option');
+    allOpt.value = '*';
+    allOpt.textContent = '*（全部命名空间）';
+    sel.appendChild(allOpt);
+    sel.value = state.namespace;
+    syncNsLabels();
   }
 
   function renderList() {
@@ -278,46 +513,72 @@
     if (!state.items.length) {
       var empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = '暂无知识文档，点击右上角「新建文档」开始录入';
+      empty.textContent = '当前命名空间暂无文档，可上传文件或点击右上角「新建文档」';
       box.appendChild(empty);
       return;
     }
     state.items.forEach(function (item) {
-      var row = document.createElement('div');
-      row.className = 'doc-item' + (state.selected === item.name ? ' active' : '');
+      var itemNs = item.namespace || 'global';
+      var isActive = state.selected === item.name && state.selectedNs === itemNs;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'doc-item' + (isActive ? ' active' : '');
+      var wrap = document.createElement('span');
+      wrap.className = 'doc-title-wrap';
+      if (state.namespace === '*') {
+        var nsBadge = document.createElement('span');
+        nsBadge.className = 'badge';
+        nsBadge.textContent = itemNs;
+        wrap.appendChild(nsBadge);
+      }
       var title = document.createElement('span');
+      title.className = 'doc-title';
       title.textContent = item.name;
+      wrap.appendChild(title);
       var meta = document.createElement('span');
       meta.className = 'doc-meta';
       meta.textContent = (item.chunks || 0) + ' 块';
-      row.appendChild(title);
-      row.appendChild(meta);
-      row.addEventListener('click', function () { openDoc(item.name); });
-      box.appendChild(row);
+      btn.appendChild(wrap);
+      btn.appendChild(meta);
+      btn.addEventListener('click', function () { openDoc(item.name, itemNs); });
+      box.appendChild(btn);
     });
   }
 
   function refresh() {
-    req('/list').then(function (data) {
+    req('/list?namespace=' + encodeURIComponent(state.namespace)).then(function (data) {
       document.getElementById('st-active').textContent = data.active ? '已启用' : '未启用';
       document.getElementById('st-mode').textContent = data.mode || '-';
+      document.getElementById('st-ns').textContent = String((data.namespaces || []).length || data.namespaces || 1);
       document.getElementById('st-docs').textContent = String(data.documents || 0);
       document.getElementById('st-chunks').textContent = String(data.chunks || 0);
       document.getElementById('rag-notice').classList.toggle('show', !data.active);
+      if (Array.isArray(data.namespaces)) {
+        state.namespaces = data.namespaces;
+      }
+      if (Array.isArray(data.supported_formats) && data.supported_formats.length) {
+        var pdfTip = data.pdf_available === false ? '（PDF 需安装 pypdf）' : '';
+        document.getElementById('upload-hint').textContent =
+          '支持 ' + data.supported_formats.join(' / ') + '（单文件最大 10MB）' + pdfTip;
+      }
       state.items = data.items || [];
+      renderNamespaces();
       renderList();
     }).catch(function (err) {
       toast('加载失败：' + err.message);
     });
   }
 
-  function openDoc(name) {
-    req('/doc?name=' + encodeURIComponent(name)).then(function (data) {
+  function openDoc(name, ns) {
+    var targetNs = ns || activeWriteNamespace();
+    req('/doc?name=' + encodeURIComponent(name) + '&namespace=' + encodeURIComponent(targetNs)).then(function (data) {
       state.selected = data.name;
+      state.selectedNs = data.namespace || targetNs;
       state.overwrite = true;
       document.getElementById('editor-title').textContent = '编辑：' + data.name;
       document.getElementById('doc-name').value = data.name;
       document.getElementById('doc-content').value = data.content || '';
+      syncNsLabels();
       renderList();
     }).catch(function (err) {
       toast('读取失败：' + err.message);
@@ -326,10 +587,12 @@
 
   function newDoc() {
     state.selected = null;
+    state.selectedNs = state.namespace === '*' ? 'global' : state.namespace;
     state.overwrite = false;
     document.getElementById('editor-title').textContent = '新建文档';
     document.getElementById('doc-name').value = '';
     document.getElementById('doc-content').value = '';
+    syncNsLabels();
     document.getElementById('doc-name').focus();
     renderList();
   }
@@ -337,17 +600,24 @@
   function saveDoc() {
     var name = document.getElementById('doc-name').value.trim();
     var content = document.getElementById('doc-content').value;
+    var ns = activeWriteNamespace();
     if (!name || !content.trim()) {
       toast('请填写文档名称与正文内容');
       return;
     }
     req('/add', {
       method: 'POST',
-      body: JSON.stringify({ name: name, content: content, overwrite: state.overwrite && state.selected === name })
+      body: JSON.stringify({
+        name: name,
+        content: content,
+        namespace: ns,
+        overwrite: state.overwrite && state.selected === name && state.selectedNs === ns,
+      }),
     }).then(function (res) {
       state.selected = res.name;
+      state.selectedNs = res.namespace || ns;
       state.overwrite = true;
-      toast('已保存《' + res.name + '》');
+      toast('已保存《' + res.name + '》（' + state.selectedNs + '）');
       refresh();
     }).catch(function (err) {
       toast('保存失败：' + err.message);
@@ -356,15 +626,16 @@
 
   function deleteDoc() {
     var name = document.getElementById('doc-name').value.trim() || state.selected;
+    var ns = activeWriteNamespace();
     if (!name) {
       toast('请先选择要删除的文档');
       return;
     }
     req('/delete', {
       method: 'POST',
-      body: JSON.stringify({ name: name })
+      body: JSON.stringify({ name: name, namespace: ns }),
     }).then(function () {
-      toast('已删除《' + name + '》');
+      toast('已删除《' + name + '》（' + ns + '）');
       newDoc();
       refresh();
     }).catch(function (err) {
@@ -372,7 +643,8 @@
     });
   }
 
-  function runSearch() {
+  function runSearch(ev) {
+    if (ev) ev.preventDefault();
     var q = document.getElementById('q').value.trim();
     var box = document.getElementById('search-results');
     if (!q) {
@@ -380,7 +652,12 @@
       box.innerHTML = '';
       return;
     }
-    req('/search?q=' + encodeURIComponent(q) + '&top_k=5').then(function (data) {
+    var incGlobal = document.getElementById('chk-include-global').checked;
+    var url =
+      '/search?q=' + encodeURIComponent(q) +
+      '&top_k=5&namespace=' + encodeURIComponent(state.namespace) +
+      '&include_global=' + (incGlobal ? 'true' : 'false');
+    req(url).then(function (data) {
       box.innerHTML = '';
       var items = data.items || [];
       if (!items.length) {
@@ -392,11 +669,22 @@
         items.forEach(function (hit, idx) {
           var div = document.createElement('div');
           div.className = 'hit';
+          var nsBadge = document.createElement('span');
+          nsBadge.className = 'badge';
+          nsBadge.textContent = hit.namespace || 'global';
+          div.appendChild(nsBadge);
           var head = document.createElement('b');
-          head.textContent = (idx + 1) + '. 《' + hit.source + '》 ';
-          var span = document.createElement('span');
-          span.textContent = hit.text;
+          head.textContent = (idx + 1) + '. 《' + hit.source + '》';
           div.appendChild(head);
+          if (typeof hit.score === 'number') {
+            var sc = document.createElement('span');
+            sc.className = 'badge score';
+            sc.textContent = 'score ' + hit.score.toFixed(4);
+            div.appendChild(sc);
+          }
+          var span = document.createElement('div');
+          span.style.marginTop = '3px';
+          span.textContent = hit.text;
           div.appendChild(span);
           box.appendChild(div);
         });
@@ -416,18 +704,104 @@
     });
   }
 
+  function uploadFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var statusEl = document.getElementById('upload-status');
+    var targetNs = activeWriteNamespace();
+    var overwrite = document.getElementById('chk-overwrite').checked;
+    statusEl.classList.remove('is-error');
+    statusEl.textContent = '正在导入 ' + files.length + ' 个文件到 ' + targetNs + '...';
+
+    var ok = 0;
+    var failed = [];
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        var fd = new FormData();
+        fd.append('file', file);
+        fd.append('namespace', targetNs);
+        fd.append('overwrite', overwrite ? 'true' : 'false');
+        return req('/upload', { method: 'POST', body: fd })
+          .then(function () { ok += 1; })
+          .catch(function (err) { failed.push(file.name + '：' + err.message); });
+      });
+    });
+
+    chain.then(function () {
+      if (failed.length) {
+        statusEl.classList.add('is-error');
+        statusEl.textContent =
+          '导入完成：成功 ' + ok + ' 个，失败 ' + failed.length + ' 个（' + failed.join('；') + '）';
+      } else {
+        statusEl.classList.remove('is-error');
+        statusEl.textContent = '已成功导入 ' + ok + ' 个文件到命名空间 ' + targetNs;
+      }
+      refresh();
+    });
+  }
+
+  function switchOrCreateNamespace(ev) {
+    ev.preventDefault();
+    var input = document.getElementById('ns-new-input');
+    var raw = input.value.trim();
+    if (!raw) return;
+    // 纯数字按群号自动加 group_ 前缀，其余直接校验为安全命名空间
+    var ns = /^\d+$/.test(raw) ? 'group_' + raw : raw;
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(ns)) {
+      toast('命名空间仅支持字母、数字、下划线和短横线（1-64 字符）');
+      return;
+    }
+    state.namespace = ns;
+    state.selected = null;
+    state.selectedNs = ns;
+    state.overwrite = false;
+    input.value = '';
+    refresh();
+    toast('已切换到命名空间 ' + ns);
+  }
+
   document.getElementById('btn-new').addEventListener('click', newDoc);
   document.getElementById('btn-refresh').addEventListener('click', refresh);
   document.getElementById('btn-save').addEventListener('click', saveDoc);
   document.getElementById('btn-delete').addEventListener('click', deleteDoc);
   document.getElementById('btn-reload').addEventListener('click', reloadIndex);
-  document.getElementById('btn-search').addEventListener('click', runSearch);
+  document.getElementById('search-form').addEventListener('submit', runSearch);
   document.getElementById('btn-clear-search').addEventListener('click', function () {
     document.getElementById('q').value = '';
     document.getElementById('search-results').classList.remove('show');
   });
-  document.getElementById('q').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') runSearch();
+  document.getElementById('ns-select').addEventListener('change', function (e) {
+    state.namespace = e.target.value;
+    state.selected = null;
+    if (state.namespace !== '*') state.selectedNs = state.namespace;
+    refresh();
+  });
+  document.getElementById('ns-create-form').addEventListener('submit', switchOrCreateNamespace);
+
+  var fileInput = document.getElementById('file-input');
+  fileInput.addEventListener('change', function () {
+    uploadFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  var dropzone = document.getElementById('dropzone');
+  ['dragenter', 'dragover'].forEach(function (evtName) {
+    dropzone.addEventListener(evtName, function (e) {
+      e.preventDefault();
+      dropzone.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (evtName) {
+    dropzone.addEventListener(evtName, function (e) {
+      e.preventDefault();
+      dropzone.classList.remove('is-dragover');
+    });
+  });
+  dropzone.addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files) {
+      uploadFiles(e.dataTransfer.files);
+    }
   });
 
   refresh();

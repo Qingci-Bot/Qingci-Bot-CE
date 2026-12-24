@@ -794,6 +794,9 @@ class QingciBot:
             rag_cfg.embedding_api_url or (llm_cfg.api_url if llm_cfg else ""),
             rag_cfg.embedding_api_key or (llm_cfg.api_key if llm_cfg else ""),
             rag_cfg.collection_name,
+            float(getattr(rag_cfg, "hybrid_alpha", 0.5)),
+            int(getattr(rag_cfg, "rrf_k", 60)),
+            bool(getattr(rag_cfg, "include_global", True)),
         )
 
     def _compute_rate_limit_signature(self) -> tuple[Any, ...]:
