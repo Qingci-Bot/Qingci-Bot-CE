@@ -103,6 +103,8 @@ describe('stores/app', () => {
         version: '1.17.3',
         platforms: [{ name: 'onebot' }],
         plugins: [{ name: 'chat' }],
+        memory: { provider: 'memory', active: true },
+        capabilities: { knowledge: { active: true, mode: 'keyword', documents: 2, chunks: 5 } },
       });
       const store = useAppStore();
 
@@ -112,6 +114,8 @@ describe('stores/app', () => {
       expect(store.appVersion).toBe('1.17.3');
       expect(store.platforms).toHaveLength(1);
       expect(store.plugins).toHaveLength(1);
+      expect(store.memoryStatus).toEqual({ provider: 'memory', active: true });
+      expect(store.capabilities?.knowledge?.active).toBe(true);
       expect(store.error).toBe('');
     });
 

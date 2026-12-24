@@ -582,6 +582,87 @@ async def test_chat_stream_rewrite_does_not_duplicate_user_message_in_db(manager
     assert len(user_rows) == 1
 
 
+async def test_chat_stream_emits_tool_events_when_tools_enabled(manager):
+    """开启 enable_tools 时 chat_stream 走工具循环并回调 start/end 事件"""
+    from bot.llm.adapter import ChatResult
+    from bot.llm.tools import ToolRegistry
+
+    events: list[dict] = []
+    registry = ToolRegistry()
+    registry.register(
+        name="echo_tool",
+        description="echo",
+        parameters={"type": "object", "properties": {"x": {"type": "string"}}},
+        handler=lambda x="": f"echo:{x}",
+    )
+
+    class ToolStreamAdapter(FakeAdapter):
+        def __init__(self):
+            super().__init__()
+            self.round = 0
+
+        async def chat_detail(self, messages, **kwargs):
+            self.round += 1
+            if self.round == 1:
+                return ChatResult(
+                    content="",
+                    tool_calls=[
+                        {
+                            "id": "call_1",
+                            "function": {"name": "echo_tool", "arguments": '{"x": "hi"}'},
+                        }
+                    ],
+                )
+            return ChatResult(content="已完成工具调用")
+
+    manager._config.enable_tools = True
+    manager._config.max_tool_rounds = 3
+    manager.set_tool_registry(registry)
+    manager._adapter = ToolStreamAdapter()
+
+    chunks: list[str] = []
+    async for c in manager.chat_stream(
+        "测试工具",
+        message_type="private",
+        user_id=10,
+        on_tool_event=events.append,
+    ):
+        chunks.append(c)
+
+    assert "".join(chunks) == "已完成工具调用"
+    assert [e["phase"] for e in events] == ["start", "end"]
+    assert events[0]["name"] == "echo_tool"
+    assert events[0]["arguments"] == {"x": "hi"}
+    assert "echo:hi" in events[1]["result"]
+    assert isinstance(events[1]["duration_ms"], float)
+
+
+async def test_chat_stream_forwards_images_only_when_present(manager):
+    """images 非空时才向 adapter.chat_stream 透传，避免破坏不接受 images 的替身"""
+    seen_kwargs: list[dict] = []
+
+    class ImgAdapter(FakeAdapter):
+        async def chat_stream(self, messages, **kwargs):
+            seen_kwargs.append(kwargs)
+            yield "ok"
+
+    manager._config.enable_tools = False
+    manager._adapter = ImgAdapter()
+
+    async for _ in manager.chat_stream("text only", message_type="private", user_id=1):
+        pass
+    assert "images" not in seen_kwargs[-1]
+
+    async for _ in manager.chat_stream(
+        "with img",
+        message_type="private",
+        user_id=1,
+        images=["data:image/png;base64,iVBORw0KGgo="],
+    ):
+        pass
+    assert seen_kwargs[-1]["images"] == ["data:image/png;base64,iVBORw0KGgo="]
+
+
 # ---------- reload / close / check_availability ----------
 
 

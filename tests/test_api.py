@@ -357,3 +357,69 @@ def test_bot_get_status_includes_capabilities():
     assert "capabilities" in status
     caps = status["capabilities"]
     assert {"knowledge", "voice", "imagegen", "rate_limit", "filter"} <= set(caps.keys())
+
+
+def test_ws_chat_tool_events_and_image_validation(monkeypatch):
+    """/api/ws/chat 推送 tool 事件、支持合法 data URI 图片并拦截未启用/非法格式"""
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+
+    from api.server import create_app
+
+    captured_images: list = []
+
+    class _FakeLLM:
+        async def chat_stream(
+            self, *, message, message_type, user_id, system_prompt, images, on_tool_event
+        ):
+            captured_images.append((message, images))
+            await on_tool_event(
+                {"phase": "start", "name": "kb_search", "arguments": {"query": "hi"}, "round": 1}
+            )
+            await on_tool_event(
+                {
+                    "phase": "end",
+                    "name": "kb_search",
+                    "arguments": {"query": "hi"},
+                    "result": "命中 1 条",
+                    "duration_ms": 12.3,
+                    "round": 1,
+                }
+            )
+            yield "收到"
+
+    mm_cfg = SimpleNamespace(enabled=False, max_images=2, max_bytes=1024 * 1024)
+    fake_bot = SimpleNamespace(
+        is_running=True,
+        llm=_FakeLLM(),
+        config=SimpleNamespace(llm=SimpleNamespace(multimodal=mm_cfg)),
+        plugin_manager=SimpleNamespace(get=lambda _name: None, set_web_app=lambda _app: None),
+    )
+    monkeypatch.setattr("api.server.get_bot", lambda: fake_bot)
+    monkeypatch.setattr("api.server._get_configured_api_key", lambda: "test-key")
+
+    with TestClient(create_app()) as client:
+        with client.websocket_connect("/api/ws/chat?token=test-key") as ws:
+            # 1. 多模态未开启时拒绝图片
+            ws.send_json({"message": "看图", "images": ["data:image/png;base64,iVBORw=="]})
+            err1 = ws.receive_json()
+            assert err1["type"] == "error" and "未启用" in err1["text"]
+
+            # 2. 开启多模态后拒绝非法格式
+            mm_cfg.enabled = True
+            ws.send_json({"message": "看图", "images": ["https://evil.example/a.png"]})
+            err2 = ws.receive_json()
+            assert err2["type"] == "error" and "base64" in err2["text"]
+
+            # 3. 合法图片 + 工具事件流式透传
+            ws.send_json({"message": "", "images": ["data:image/png;base64,iVBORw=="]})
+            m1 = ws.receive_json()
+            m2 = ws.receive_json()
+            m3 = ws.receive_json()
+            m4 = ws.receive_json()
+            assert m1["type"] == "tool" and m1["phase"] == "start" and m1["name"] == "kb_search"
+            assert m2["type"] == "tool" and m2["phase"] == "end" and m2["duration_ms"] == 12.3
+            assert m3 == {"type": "delta", "text": "收到"}
+            assert m4 == {"type": "done"}
+            assert captured_images == [("请查看并描述这张图片", ["data:image/png;base64,iVBORw=="])]

@@ -176,6 +176,8 @@ export const useAppStore = defineStore('app', () => {
   const botConnected = ref(false);
   const platforms = ref([]);
   const plugins = ref([]);
+  const memoryStatus = ref(null);
+  const capabilities = ref(null);
   const config = reactive(structuredClone(defaultConfig));
   const llmPresets = ref({});
   const logs = ref([]);
@@ -228,6 +230,8 @@ export const useAppStore = defineStore('app', () => {
       appVersion.value = data.version || '';
       platforms.value = data.platforms || [];
       plugins.value = data.plugins || [];
+      memoryStatus.value = data.memory || null;
+      capabilities.value = data.capabilities || null;
       error.value = '';
       return true;
     } catch (e) {
@@ -405,6 +409,8 @@ export const useAppStore = defineStore('app', () => {
     botConnected,
     platforms,
     plugins,
+    memoryStatus,
+    capabilities,
     config,
     llmPresets,
     logs,

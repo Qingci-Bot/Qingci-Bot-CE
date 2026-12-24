@@ -5,7 +5,8 @@
 -->
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AppSwitch from '../components/form/AppSwitch.vue';
 import Drawer from '../components/Drawer.vue';
 import CommandTab from '../components/plugin/CommandTab.vue';
@@ -15,6 +16,8 @@ import { useAppStore } from '../stores/app';
 import { useToast } from '../composables/useToast';
 
 const store = useAppStore();
+const route = useRoute();
+const router = useRouter();
 const { showToast } = useToast();
 const modulePath = ref('');
 const loading = ref('');
@@ -36,11 +39,12 @@ const pluginDetails = ref([]);
 // 插件配置抽屉（JSON Schema 自动生成表单，状态内聚在子组件中，经 ref.open(plugin) 打开）
 const configDrawer = ref(null);
 
-onMounted(() => {
-  store.fetchStatus();
+onMounted(async () => {
+  await store.fetchStatus();
   // 额外拉取 /api/plugin 详情（author / load_error / pages），
   // 与 store.plugins（来自 /api/bot/status，无 author/load_error）按 name 合并
-  fetchPluginDetails();
+  await fetchPluginDetails();
+  tryOpenPluginFromQuery();
 });
 
 async function fetchPluginDetails() {
@@ -78,6 +82,17 @@ const mergedPlugins = computed(() => {
   }
   return merged;
 });
+
+function tryOpenPluginFromQuery() {
+  const targetName = route.query.open;
+  if (typeof targetName !== 'string' || !targetName) return;
+  const plugin = mergedPlugins.value.find((p) => p.name === targetName);
+  if (!plugin || !plugin.pages?.length) return;
+  openDrawer(plugin, plugin.pages[0]);
+  router.replace({ path: '/plugins' });
+}
+
+watch(mergedPlugins, tryOpenPluginFromQuery);
 
 const drawerUrl = computed(() => {
   if (!drawerPlugin.value) return '';
