@@ -5,6 +5,35 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.25.0-beta1] - 2026-12-24（预发布：富媒体工具闭环、定时提醒插件、RAG 实用化与 Web UI 升级）
+
+第一个 `1.25.0` Beta 预发布版，汇聚了自 `1.24.0` 正式版以来合入的全部新特性、改进与修复（`#136`, `#145`, `#146`, `#147`, `#148`），升级无需修改现有配置文件。
+
+### Added
+
+- **Agent 富媒体工具附件闭环（[tools.py](bot/llm/tools.py) / [manager.py](bot/llm/manager.py) / [imagegen](bot/plugin/builtin/imagegen/__init__.py) / [voice](bot/plugin/builtin/voice/__init__.py) / [chat](bot/plugin/builtin/chat/__init__.py)）**：
+  - `ChatCallContext` 新增 `platform` 与 `attachments`，导出 `add_reply_attachment()` 与 `get_reply_attachments()`；`chat()` / `chat_stream()` 新增 `platform`、`attachments_out` 及 `on_attachment` 回调
+  - `image_generate` 与新增的 `voice_speak` LLM 工具直接挂载 v12 富媒体消息段随对话回复一并发出，避免原始 base64 泄漏至模型上下文，并在已附带语音段时跳过重复自动 TTS
+  - `/api/ws/chat`（[server.py](api/server.py)）推送 `type="attachment"` 帧并在 ChatLab（[ChatLab.vue](web/src/views/ChatLab.vue)）气泡内直接渲染图片与音频控件
+- **内置 `reminder` 定时提醒插件（[reminder](bot/plugin/builtin/reminder/__init__.py) / [parser.py](bot/plugin/builtin/reminder/parser.py) / [store.py](bot/plugin/builtin/reminder/store.py)）**：
+  - 纯 Python 中文/标准时间解析（相对时间、`半小时后`/`一刻钟后`、ISO、`今天`/`明天`/`后天`、`每天`/`每周` cron），线程安全 SQLite WAL 持久化（兼容 OpenID），支持重启自动恢复与逾期宽限处理
+  - 支持 `/remind` / `/提醒`、用户隔离的 `reminder_create` / `reminder_list` / `reminder_cancel` 工具、`EventBus` 事件、5 个插件 Web API 与零外部依赖管理页（[index.html](bot/plugin/builtin/reminder/web/index.html)）
+  - 完整接入能力提示词、`bot.get_status()`、`/status`、Prometheus 零 DB 指标、Dashboard 与 [qingci-bot-ce.spec](qingci-bot-ce.spec) 打包清单
+- **RAG 知识库实用化升级（[extractors.py](bot/rag/extractors.py) / [knowledge.py](bot/rag/knowledge.py) / [knowledge](bot/plugin/builtin/knowledge/__init__.py)）**：
+  - 多格式文件上传与解析导入：新增 `POST /api/plugin-web/knowledge/upload` 与 `import_file` 导出服务，支持 `.txt` / `.md` / `.markdown` / `.docx`（含 ZIP 炸弹防护）/ `.pdf`（`pypdf>=7.2.0,<8`）/ `.html` / `.htm` / `.csv` / `.json`（10MB 分块限流，超限返回 413）
+  - BM25 + 向量混合检索：`KeywordKnowledgeStore` 升级纯 Python BM25；新增 `HybridKnowledgeStore`（BM25 + LanceDB 并发检索 + 加权 RRF，向量异常或为空自动降级 BM25）；`RAGConfig.mode` 扩展支持 `hybrid` 与 `hybrid_alpha` / `rrf_k` / `include_global`
+  - 群组命名空间隔离：默认 `global` 兼容根目录，其余命名空间存放于 `namespaces/<ns>/`；`ChatPlugin.build_system_prompt()` 与 `kb_search` 按当前会话自动隔离防跨群泄露；`/kb` 新增 `namespaces`（别名 `ns`）与 `--ns` / `--ns current` / `--all`；升级零依赖「知识库管理」页面（[index.html](bot/plugin/builtin/knowledge/web/index.html)）支持命名空间切换与拖拽上传，并在 [ChatConfig.vue](web/src/views/ChatConfig.vue) 新增「知识库（RAG）」可视化配置卡片
+- **Web UI 仪表盘与对话调试台增强（[Dashboard.vue](web/src/views/Dashboard.vue) / [PluginManager.vue](web/src/views/PluginManager.vue) / [ChatLab.vue](web/src/views/ChatLab.vue)）**：
+  - Dashboard 新增 6 项「核心能力状态」卡片；PluginManager 支持 `?open=<name>` 直达插件管理抽屉；ChatLab 支持实时可折叠工具调用轨迹与耗时展示，以及选图/粘贴图片多模态调试输入
+
+### Changed
+
+- **依赖维护与打包同步**：升级 Electron 至 `45.8.1`（`#136`）、Web 前端 10 项小版本依赖（`#145`），同步 `av>=13.0,<19` 与 `ruff==0.17.8`（`#146`），新增纯 Python `pypdf>=7.2.0,<8`（`#148`）并纳入 [qingci-bot-ce.spec](qingci-bot-ce.spec)
+
+### Fixed
+
+- 修复 LanceDB OSS 不支持 `rename_table` 导致向量重建/增量写入失败的问题，改用 `create_table(..., mode="overwrite")` 原子覆盖，并兼容旧版无 `namespace` 列的向量表
+
 ## \[1.24.0] - 2026-12-20（正式版：多引擎语音收发、记忆全链路与全插件框架联动升级）
 
 1.24.0 正式版汇聚了 `beta1`–`beta3` 全部特性、改进与修复，自 `1.23.2` 升级无需修改配置文件。
