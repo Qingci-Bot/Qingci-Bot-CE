@@ -57,6 +57,11 @@ concurrency:
   group: release
   cancel-in-progress: true
 
+# GitHub Actions runner 位于海外，覆盖 package.json 中的国内 npmmirror 镜像，
+# 直接走 GitHub 官方 Electron Release 下载，避免跨国 CDN 连接中断（ReadError）
+env:
+  ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
+
 jobs:
   prepare:
     name: Prepare release
@@ -297,7 +302,17 @@ jobs:
         working-directory: desktop/electron
         run: |
           npm ci
-          npx electron-builder --linux deb rpm --publish never
+          for attempt in 1 2 3; do
+            if npx electron-builder --linux deb rpm --publish never; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::electron-builder failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::electron-builder attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
 
       - name: Collect desktop packages into dist/linux
         # electron-builder 按 build.directories.output 输出到 dist/electron，
@@ -454,7 +469,17 @@ jobs:
         working-directory: desktop/electron
         run: |
           npm ci
-          npx electron-builder --linux deb rpm --publish never
+          for attempt in 1 2 3; do
+            if npx electron-builder --linux deb rpm --publish never; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::electron-builder failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::electron-builder attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
 
       - name: Collect packages into dist/linux
         run: |
@@ -574,7 +599,17 @@ jobs:
         working-directory: desktop/electron
         run: |
           npm ci
-          npx electron-builder --mac dmg zip --publish never
+          for attempt in 1 2 3; do
+            if npx electron-builder --mac dmg zip --publish never; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::electron-builder failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::electron-builder attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
 
       - name: Verify app bundle (arch / signature / plist / backend runs)
         # 逐条断言架构、ad-hoc 签名有效性、bundle 元信息，并把内嵌 backend.zip

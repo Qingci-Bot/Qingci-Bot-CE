@@ -398,11 +398,24 @@ jobs:
         run: bash build-unix.sh --no-browser
 
       - name: Pack backend + desktop packages
+        env:
+          # GitHub Actions runner 位于海外，覆盖 package.json 中的国内 npmmirror 镜像
+          ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
         run: |
           python3 scripts/pack_backend.py
           cd desktop/electron
           npm ci
-          npx electron-builder --linux deb rpm --publish never
+          for attempt in 1 2 3; do
+            if npx electron-builder --linux deb rpm --publish never; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::electron-builder failed after 3 attempts"
+              exit 1
+            fi
+            echo "::warning::electron-builder attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
           cd ../..
           mkdir -p dist/linux
           cp -f dist/electron/*.deb dist/electron/*.rpm dist/linux/
