@@ -124,6 +124,10 @@ bot:
 | `on_shutdown()`       | Bot 停止时（在 `on_unload` 之前）          | 释放 `on_startup` 中申请的资源 |
 | `on_bot_connect()`    | 有 OneBot 11 会话（协议端）连接到反向 WebSocket | 初始连接与重连均触发，用于初始化会话资源   |
 | `on_metaevent(event)` | 元事件到达（heartbeat / lifecycle 等）     | 旁路通知，每个插件都会收到；返回值被忽略 |
+| `on_disable()`        | 插件被禁用时（`disable()`）               | 暂停插件内部状态、注销手动注册的 LLM 工具 |
+| `on_enable()`         | 插件从禁用态恢复时（`enable()`）            | 恢复插件内部状态、重新绑定 LLM 工具  |
+| `on_config_update()`  | 插件或全局配置热更新后                        | 同步最新配置到运行态，无需重启 Bot    |
+| `get_status_summary()` | `/status`、`/api/bot/status`、Prometheus 采集时 | **零 DB 查询**的轻量内存摘要（同步方法，返回 `dict`），供可观测与能力提示词复用 |
 
 ```python
 class MyPlugin(PluginBase):
@@ -169,14 +173,15 @@ async def order(ctx: MatcherContext) -> str:
 
 **API 速查：**
 
-| 方法                                       | 说明                                                         |
-| ---------------------------------------- | ---------------------------------------------------------- |
-| `await subscribe(event_type, handler)`   | 订阅事件；handler 为 `async (event_type, data) -> None`，也支持 sync |
-| `await unsubscribe(event_type, handler)` | 取消订阅                                                       |
-| `await publish(event_type, **data)`      | 发布事件，异步通知所有订阅者（异常隔离，单个订阅者异常不影响其他）                          |
-| `subscribe_sync(event_type, handler)`    | 同步订阅（非 async 上下文使用）                                        |
-| `has_subscribers(event_type)`            | 是否有订阅者                                                     |
-| `await clear()`                          | 清空所有订阅                                                     |
+| 方法                                                     | 说明                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `await subscribe(event_type, handler, *, owner=None)`  | 订阅事件；传 `owner=self.name` 后插件卸载时自动批量退订（支持 async / sync handler） |
+| `await unsubscribe(event_type, handler)`               | 取消单个订阅                                                               |
+| `unsubscribe_by_owner(owner)`                          | 批量退订指定 `owner` 的全部事件订阅（`PluginManager.unload()` 自动调用）          |
+| `await publish(event_type, **data)`                    | 发布事件，异步通知所有订阅者（异常隔离，单个订阅者异常不影响其他）                                   |
+| `subscribe_sync(event_type, handler, *, owner=None)`   | 同步订阅（非 async 上下文使用，同样支持 `owner`）                                     |
+| `has_subscribers(event_type)`                          | 是否有订阅者                                                               |
+| `await clear()`                                        | 清空所有订阅                                                               |
 
 - 订阅 `"*"` 接收所有事件（通配）
 
@@ -184,7 +189,20 @@ async def order(ctx: MatcherContext) -> str:
 
 - 事件总线已注入 DI 容器（`EventBus` 类型），handler 参数级 DI 中可按 `Depends(EventBus)` 或类型注解获取
 
-- 插件卸载时需自行 `unsubscribe`（或依赖 `EventBus` 常驻实例的引用）
+- **推荐**：订阅时统一传 `owner=self.name`，插件卸载时框架自动通过 `unsubscribe_by_owner()` 回收全部订阅，避免热重载后遗留幽灵回调
+
+- **框架与内置插件标准事件**：`group.config_changed`（群配置变更，失效聊天缓存）、`rag.reloaded`（知识库热重建）、`memory.*`、`knowledge.*`、`reminder.*`、`imagegen.*`、`voice.*`
+
+## 禁用隔离与热重载安全
+
+自 `v1.24.0` 起，框架对插件禁用态与热重载提供统一治理：
+
+- **禁用/启用自动联动（`PluginManager.disable()` / `enable()`）**：
+  - 自动暂停/恢复归属该插件的 `BotScheduler` 定时任务（建议以 `f"{self.name}@{id(self)}"` 作为实例级任务归属，避免热重载时新旧实例互相误删）
+  - 自动暂撤/恢复经 `@llm_tool` 装饰器注册的工具
+  - 禁用期间对该插件注册的 Web API（`/api/plugin-web/<name>/*`）统一返回 `503`
+- **手动注册工具的热重载安全注销**：在 `on_load` 中通过 `registry.register(..., replace=True)` 注册的工具，卸载/禁用时应使用 `registry.unregister(name, handler=handler)`，防止误删新实例刚注册的同名工具（示例见 `plugins/_template/__init__.py`）。
+- **核心运行期服务热刷新**：修改全局配置（`PUT /api/config`）时，框架自动调用 `QingciBot.reload_runtime_services()` 热重建 `knowledge_store` 与 `rate_limiter`，并通知实现 `on_config_update()` 的已加载插件。
 
 ## 细粒度事件处理钩子（run\_preprocessor / on\_calling\_api）
 

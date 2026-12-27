@@ -75,10 +75,6 @@ class PluginWatcher:
                 for path, mtime in current.items():
                     if self._snapshot.get(path) != mtime:
                         changed.append(path)
-                # 新增文件也触发
-                for path in current:
-                    if path not in self._snapshot:
-                        changed.append(path)
                 self._snapshot = current
                 for path in changed:
                     await self._reload_plugin(path)

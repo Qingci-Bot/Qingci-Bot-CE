@@ -42,6 +42,27 @@ def add(a: int, b: int) -> int:
 
 - 工具实际参与调用需 `config.yaml` 中 `llm.enable_tools` 开启
 
+### 会话上下文与富媒体工具附件（`ChatCallContext`）
+
+在 `llm.chat()` / `llm.chat_stream()` 调用期间，框架通过 `ContextVar` 向 Function Calling 工具暴露当前会话上下文与富媒体附件通道（`bot/llm/tools.py`）：
+
+```python
+from bot.llm import add_reply_attachment, get_current_chat_context
+
+
+async def my_media_tool(prompt: str) -> str:
+    ctx = get_current_chat_context()
+    # 按 ctx.user_id / ctx.group_id / ctx.platform 做用户与群组隔离（不要把 user_id 暴露给模型参数）
+    if ctx is not None:
+        add_reply_attachment({"type": "image", "data": {"file": "base64://..."}})
+        return "图片已生成并附带在本次回复中。"
+    return "图片已生成。"
+```
+
+- **用户/群组隔离**：`memory_*`、`reminder_*` 与 `kb_search` 均从 `get_current_chat_context()` 自动绑定 `user_id` / `group_id`，避免提示词注入导致跨用户或跨群越权读写。
+- **富媒体直出（v12 消息段）**：通过 `add_reply_attachment()` 挂载的图片/语音段随回复直接下发（上限 8 条），避免将原始 `base64://` 塞进模型上下文；ChatLab（`/api/ws/chat`）会自动推送 `type="attachment"` 帧并在气泡内渲染图片与音频控件。
+- 已挂载语音段时，`chat` 插件会自动跳过该轮重复的自动 TTS。
+
 ## 插件级配置 UI（Config schema 自动生成）
 
 插件定义 `Config` 内嵌类（pydantic `BaseModel`）后，框架自动将其导出为 JSON Schema，Web「插件管理」页据此**自动渲染配置表单**，无需编写任何前端代码。
@@ -79,6 +100,8 @@ hot_reload:
 ```
 
 - 按文件 mtime 检测变更与新增，命中已加载插件时自动 `reload`
+
+- 若此前加载失败（记录在 `manager._load_errors` 中），文件变更会自动触发重试加载，方便开发期修错即生效
 
 - 重载失败时旧插件保持生效，不影响运行
 
@@ -262,7 +285,7 @@ class MyPlugin(PluginBase):
 | `methods`     | `list[str]` | HTTP 方法列表，默认 `["GET"]`                                                             |
 | `description` | `str`       | 接口描述（调试/文档用）                                                                       |
 
-> 插件热重载/卸载后路由自动指向新实现或返回 404，无需重启服务。前端页面（`register_page`）可通过 `/api/plugin-web/{plugin_name}/...` 直接调用接口。
+> 插件热重载/卸载后路由自动指向新实现或返回 404，插件禁用期间统一返回 `503`，无需重启服务。前端页面（`register_page`）可通过 `/api/plugin-web/{plugin_name}/...` 直接调用接口。
 
 ## 常用 OneBot API
 

@@ -156,8 +156,8 @@ render:                       # HTML → 图片渲染服务（可选能力，签
   idle_timeout: 300.0        # 浏览器空闲自动关闭时间（秒，0 表示常驻不自动关闭）
 rag:
   enabled: false
-  mode: keyword               # keyword / vector
-  embedding_model: ''          # 向量模型（vector 模式使用）
+  mode: keyword               # keyword（BM25）/ vector（LanceDB）/ hybrid（BM25 + 向量 RRF 融合）
+  embedding_model: ''          # 向量模型（vector/hybrid 模式使用）
   embedding_api_url: ''        # 向量 API 地址（留空复用 llm.api_url）
   embedding_api_key: ''        # 向量 API Key（留空复用 llm.api_key）
   top_k: 3
@@ -166,6 +166,9 @@ rag:
   chunk_overlap: 50
   max_inject_chars: 800
   collection_name: qingci_knowledge
+  hybrid_alpha: 0.5            # hybrid 模式向量权重（0=纯 BM25，1=纯向量）
+  rrf_k: 60                    # hybrid 模式 RRF 融合平滑常数
+  include_global: true         # 群聊检索命名空间知识库时是否同时包含 global 公共文档
 session_summary:
   enabled: false
   keep_recent_turns: 3

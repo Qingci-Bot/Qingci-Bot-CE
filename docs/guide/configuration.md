@@ -211,6 +211,22 @@ plugins:
 
 `llm.enable_summary` / `session_summary.*` 仍保留为**框架侧配置**（不迁移，避免存量配置失效），框架把它们翻译成 `SummaryPolicy` 交给插件；是否摘要、摘要后保留几轮原文，由插件按该策略执行。因此这两组开关的行为与 1.22 及更早版本一致。
 
+## 定时提醒插件（reminder）
+
+内置插件 `reminder`（自 `v1.25.0-beta1` 起内置）支持自然语言与命令设定一次性/周期主动推送提醒，数据独立持久化在 `data_dir/reminders.db`（SQLite WAL，兼容 OpenID）。
+
+```yaml
+plugins:
+  reminder:
+    enabled: true              # 是否启用定时提醒功能与对话工具
+    max_per_user: 20           # 单个用户同时保留的待触发提醒上限（1-200）
+    missed_grace_minutes: 60   # 离线期间错过的一次性提醒补发容忍分钟数（0 表示不补发）
+```
+
+- **命令**：`/remind`（别名 `/提醒`）支持相对时间（`10分钟后`、`半小时后`、`一刻钟后`）、自然时段（`明天上午9点`、`后天晚上8点`）、ISO 时间以及 `每天`/`每周` cron 周期提醒，支持 `list` / `cancel` 管理。
+- **LLM 工具**：注册 `reminder_create` / `reminder_list` / `reminder_cancel`（通过 `ChatCallContext` 按当前用户自动隔离，不向模型暴露 `user_id` / `group_id`）。
+- **Web 管理页与可观测性**：提供零外部依赖管理页及 5 个鉴权插件 Web API（`/api/plugin-web/reminder/*`）；接入 `bot.get_status()`、`/status`、Dashboard 能力卡片与 Prometheus 零 DB 指标。
+
 ## 配置文件说明
 
 > 配置模板见 `config.example.yaml`（敏感字段已脱敏，复制为 `config.yaml` 后按需修改）。
@@ -308,9 +324,9 @@ render:
   default_height: 600              # 默认渲染高度
   device_scale_factor: 1.0         # 输出清晰度倍率（如 2.0 对应 2x 高清）
 rag:
-  enabled: false                   # 轻量知识库（默认关闭）
-  mode: keyword                    # 检索模式: keyword（关键词检索）/ vector（LanceDB 向量检索）
-  embedding_model: ''              # 向量模型（vector 模式使用，如 text-embedding-3-small）
+  enabled: false                   # 知识库 RAG（默认关闭，保存后热刷新生效）
+  mode: keyword                    # 检索模式: keyword（BM25）/ vector（LanceDB）/ hybrid（BM25 + 向量 RRF 融合）
+  embedding_model: ''              # 向量模型（vector/hybrid 模式使用，如 text-embedding-3-small）
   embedding_api_url: ''            # 向量 API 地址（留空复用 llm.api_url）
   embedding_api_key: ''            # 向量 API Key（留空复用 llm.api_key）
   top_k: 3                         # 检索返回的最相关分块数
@@ -318,7 +334,10 @@ rag:
   chunk_size: 400                  # 文档分块大小（字符数）
   chunk_overlap: 50                # 相邻分块重叠字符数
   max_inject_chars: 800            # 注入 system_prompt 的参考资料长度上限
-  collection_name: qingci_knowledge # LanceDB 集合名（vector 模式使用）
+  collection_name: qingci_knowledge # LanceDB 集合名（vector/hybrid 模式使用）
+  hybrid_alpha: 0.5                # hybrid 模式向量权重（0=纯 BM25，1=纯向量）
+  rrf_k: 60                        # hybrid 模式 RRF 融合平滑常数
+  include_global: true             # 群聊检索命名空间知识库时是否同时包含 global 公共文档
 session_summary:
   enabled: false                   # 会话摘要（默认关闭；与 llm.enable_summary 等价）
   keep_recent_turns: 3             # 摘要时保留最近 N 轮原文
@@ -365,7 +384,9 @@ lang: zh-CN                        # 全局语言（插件 i18n 默认语言）
 | `alert`                           | 错误告警             | `enabled: false`                                                                                                                                            | 冷却窗口内 ERROR 日志达到 `error_threshold` 条时向管理员发消息告警，带 `cooldown_minutes` 冷却                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `image`                           | 图片生成             | `enabled: false`                                                                                                                                            | `/image <提示词>`（或 `/画图`）命令；`image.api_key` 为空时回退 `llm.api_key`；成功后以 v12 `image` 消息段回复                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `render`                          | HTML → 图片渲染      | `enabled: true`                                                                                                                                             | 基于 Playwright 无头 Chromium 将 HTML 渲染为 JPEG/PNG，供签到卡等插件复用（可选依赖 `[render]`；Chromium 下载见「启用 HTML 渲染」，国内走 npm 镜像）；未安装/浏览器缺失时自动降级不可用，`/api/bot/status` 的 `render` 字段展示能力状态                                                                                                                                                                                                                                                                                                                                                               |
-| `rag`                             | 轻量知识库            | `enabled: false`                                                                                                                                            | 双模式：`keyword`（纯 Python 关键词检索，无重型依赖）/ `vector`（LanceDB 向量检索 + litellm embedding，语义更精准；需可选依赖 `lancedb`，未安装时自动回退 keyword 并告警）；开启后对话自动注入检索到的参考资料；`/kb` 命令管理文档（add/list/search/remove/reload）。vector 模式的初始化步骤见 [DEPLOYMENT.md](../operations/deployment.md#向量检索rag初始化)                                                                                                                                                                                                                                                                          |
+| `rag`                             | 知识库 RAG          | `enabled: false`                                                                                                                                            | 三模式：`keyword`（纯 Python BM25，零依赖）/ `vector`（LanceDB 向量检索）/ `hybrid`（BM25 + 向量并发 RRF 混合检索，向量故障自动降级 BM25；`lancedb` 缺失时自动回退 keyword）；支持多格式文件上传导入（`.txt/.md/.markdown/.docx/.pdf/.html/.htm/.csv/.json`，10MB 限流，`pypdf>=7.2.0,<8`）与群组命名空间隔离（`global` 与 `group_<id>`，`ChatPlugin` 与 `kb_search` 自动隔离）；`/kb` 支持 `add`/`list`/`search`/`remove`/`namespaces`/`reload` 及 `--ns` 参数；WebUI「LLM 配置 → 知识库（RAG）」与「知识库管理」页提供可视化配置与拖拽上传。vector 模式的初始化步骤见 [DEPLOYMENT.md](../operations/deployment.md#向量检索rag初始化) |
+| `voice`                           | 语音收发（STT / TTS）  | `enabled: false`                                                                                                                                            | 多引擎 STT（OpenAI 兼容 / 本地 `sherpa-onnx` / 自定义 HTTP）与 TTS（Edge-TTS / OpenAI 兼容 / GPT-SoVITS / Fish Audio），自动跨平台转码（SILK / OGG/Opus / MP3）；支持 `off` / `reply_voice` / `always` 回复模式、`/tts` 命令及 `voice_speak` 对话工具（直附语音段避免重复 TTS） |
+| `plugins.reminder`                | 定时提醒插件           | `enabled: true`                                                                                                                                             | 内置提醒插件：`/remind`（`/提醒`）与用户隔离工具（`reminder_create`/`reminder_list`/`reminder_cancel`），SQLite 持久化、重启恢复与逾期补发容忍，含零依赖 Web 管理页与 5 个插件 API |
 | `session_summary`                 | 会话摘要             | `enabled: false`                                                                                                                                            | 与 `llm.enable_summary` 等价，任一为 true 即启用；上下文超过条数/token 阈值时将较早消息摘要压缩，保留最近 N 轮原文                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `log.usage_tracking`              | LLM 用量入库         | `true`                                                                                                                                                      | 可退出的遥测：关闭后 chat/摘要/图片不再写 usage\_logs，Dashboard 用量统计将为空                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `llm.enable_tools`                | Function Calling | `false`                                                                                                                                                     | 启用工具调用（内置 `get_current_time` / `random_quote`，可经 ToolRegistry 扩展）；`max_tool_rounds` 限制最大轮次（默认 5）                                                                                                                                                                                                                                                                                                                                                                                                                                   |

@@ -162,7 +162,9 @@ class PluginWebMixin:
             return
 
         for plugin_name, pages in self._plugin_pages.items():
-            for idx, page in enumerate(pages):
+            # 先挂载子路径页面（/api/plugin-data/<name>/1），再挂载根页面
+            # （/api/plugin-data/<name>），避免 Starlette 前缀匹配遮蔽多页面入口
+            for idx, page in sorted(enumerate(pages), key=lambda item: item[0], reverse=True):
                 static_dir = page.get("static_dir", "")
                 if static_dir and os.path.isdir(static_dir):
                     # 首个页面挂载在 /api/plugin-data/<name>/，其余页面按索引区分，
