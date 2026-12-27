@@ -1,11 +1,11 @@
 # 消息平台接入配置
 
-> 本指南介绍如何在 Qingci-Bot CE 中接入 OneBot 11、OneBot 12、Telegram 与 QQ 官方机器人。
+> 本指南介绍如何在 Qingci-Bot CE 中接入 OneBot 11、OneBot 12、Telegram、QQ 官方机器人与飞书 / Lark 官方机器人。
 > 首次启动可在 Web UI 首次配置向导（`/setup`）中直接选择主平台并填写核心参数；完整 `config.yaml` 字段与 LLM / 记忆 / 渲染等配置见 [配置参考](./configuration.md)。
 
 ## 配置消息平台
 
-四种平台可并存（各自独立开关），事件统一归一化为 OneBot 12 内部模型，插件对来源平台无感知；回复按事件来源自动路由回对应平台。
+五种平台可并存（各自独立开关），事件统一归一化为 OneBot 12 内部模型，插件对来源平台无感知；回复按事件来源自动路由回对应平台。
 
 | 平台 | 接入方式 | 连接方向 | 配置节 |
 | --- | --- | --- | --- |
@@ -13,6 +13,7 @@
 | OneBot 12 | 反向 WebSocket（协议端连本项目） | 入站 | `platforms.onebot12` |
 | Telegram | Bot API 长轮询 | 出站 | `platforms.telegram` |
 | QQ 官方机器人 | 开放平台 WebSocket 网关 | 出站 | `platforms.qq` |
+| 飞书 / Lark | 开放平台 WebSocket 长连接 | 出站 | `platforms.feishu` |
 
 ### OneBot 11（默认）
 
@@ -57,6 +58,21 @@
 - 开放平台下发的是不透明 **openid**，不暴露 QQ 号。本项目把它稳定映射为内部整数 ID，首次出现会打一条 INFO 日志（`QQ 用户首次出现：id=<内部ID>（openid=xxx） 昵称=…`），`super_admin` / 管理员 / 黑白名单按其中的 `id` 填；
 - 附件（图片/语音/视频/文件）以 URL 形式下发，本项目直接作为 v12 媒体段的 `file_id`/`url`，多模态与图片发送可直接使用；
 - 频道（guild）场景使用另一套事件与接口，本适配器未实现。
+
+### 飞书 / Lark
+
+走飞书开放平台（[open.feishu.cn](https://open.feishu.cn)）或 Lark 开放平台（[open.larksuite.com](https://open.larksuite.com)）官方 **WebSocket 长连接模式**——**不需要公网 IP 或 Webhook 回调地址**，也不依赖额外 SDK（内建零依赖 `pbbp2` 二进制 Protobuf 帧编解码）。
+
+1. 创建企业自建应用并开启「机器人」能力，在「凭证与基础信息」抄下 **App ID**（形如 `cli_xxx`）与 **App Secret**。
+2. 在「权限管理」开通消息与资源收发权限（如 `im:message`、`im:message:send_as_bot`、`im:resource`）。
+3. 在「事件与回调 → 订阅方式」选择 **「使用长连接接收事件」**，并订阅事件 `im.message.receive_v1`；保存后发布应用版本。
+4. 在 Web UI「系统设置」或 `config.yaml` 的 `platforms.feishu` 中填入 `app_id` / `app_secret`（国际版 Lark 将 `domain` 设为 `lark`），设置 `enabled: true` 并重启 Bot。
+
+使用说明：
+
+- **标识映射**：开放平台使用不透明 `open_id` / `chat_id`，适配器用 `blake2b` 稳定映射为内部正整数 ID，首次出现会记录 INFO 日志（`飞书用户首次出现：id=<内部ID>`），`super_admin` / 管理员 / 黑白名单按内部 ID 填写；出站 `send_msg` 也兼容直接传入 `oc_...` / `ou_...`。
+- **富媒体与多模态**：入站 `text` / `post` / `image` / `audio` / `file` / `media` 自动归一化为 v12 消息段；调用 `get_image` / `get_file` 会通过 OpenAPI 下载并转为安全的 `data:` URI（不暴露 token），可直接接入多模态视觉与 STT 语音转写。
+- **群聊 `@机器人`**：适配器启动时会获取机器人 `open_id`，准确识别群聊中的 `@机器人`（`is_at_bot=True`）并归一化为 `mention` + `text` 段。
 
 ## 相关文档
 

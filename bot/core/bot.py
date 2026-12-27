@@ -172,7 +172,7 @@ class QingciBot:
 
         self.platforms = {"onebot": self.connection}
         _platforms_cfg = self.config.config.platforms
-        for _attr in ("telegram", "onebot12", "qq"):
+        for _attr in ("telegram", "onebot12", "qq", "feishu"):
             _cfg = getattr(_platforms_cfg, _attr, None)
             if _cfg is None or not getattr(_cfg, "enabled", False):
                 continue

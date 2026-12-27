@@ -100,6 +100,7 @@ class TestListInstances:
             "onebot12": False,
             "telegram": True,
             "qq": False,
+            "feishu": False,
         }
 
 

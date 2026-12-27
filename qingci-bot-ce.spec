@@ -145,6 +145,7 @@ a = Analysis(
         'bot.plugin.builtin.voice',
         # ---- 新功能模块（延迟导入，modulegraph 不会自动收集）----
         'bot.core.message',          # 类型化消息构造器（Message/MessageSegment）
+        'bot.core.platforms.feishu', # 飞书 / Lark 适配器（make_platform 内延迟导入）
         'bot.llm.mcp',               # MCP 桥接（setup_mcp_tools 内延迟导入）
         'mcp',
         'mcp.client.stdio',

@@ -498,9 +498,10 @@ async def complete_wizard(request: Request, data: dict):
     """完成初始配置引导（免鉴权，仅首次使用）
 
     接受字段：
-    - 平台：platform（onebot / onebot12 / telegram / qq / none，默认 onebot）、
+    - 平台：platform（onebot / onebot12 / telegram / qq / feishu / none，默认 onebot）、
       onebot_port / onebot_access_token、onebot12_port / onebot12_access_token、
-      telegram_bot_token、qq_app_id / qq_app_secret / qq_sandbox
+      telegram_bot_token、qq_app_id / qq_app_secret / qq_sandbox、
+      feishu_app_id / feishu_app_secret / feishu_domain
     - 管理员：admin_qq（超级管理员 ID，平台无关字符串）
     - LLM：skip_llm（可选，true 跳过 LLM 配置）、provider、api_key、api_url、model
 
@@ -524,7 +525,7 @@ async def complete_wizard(request: Request, data: dict):
 
             # 1. 接入平台配置（默认 onebot 兼容旧调用方）
             platform = str(data.get("platform", "") or "onebot").strip().lower()
-            valid_platforms = {"onebot", "onebot12", "telegram", "qq", "none"}
+            valid_platforms = {"onebot", "onebot12", "telegram", "qq", "feishu", "none"}
             if platform not in valid_platforms:
                 raise HTTPException(status_code=400, detail=f"不支持的平台类型：{platform}")
 
@@ -532,6 +533,7 @@ async def complete_wizard(request: Request, data: dict):
             ob12_cfg = platforms_cfg.setdefault("onebot12", {})
             tg_cfg = platforms_cfg.setdefault("telegram", {})
             qq_cfg = platforms_cfg.setdefault("qq", {})
+            feishu_cfg = platforms_cfg.setdefault("feishu", {})
 
             def _parse_port(raw: Any, label: str) -> int | None:
                 if raw is None or str(raw).strip() == "":
@@ -553,6 +555,7 @@ async def complete_wizard(request: Request, data: dict):
                 ob12_cfg["enabled"] = False
                 tg_cfg["enabled"] = False
                 qq_cfg["enabled"] = False
+                feishu_cfg["enabled"] = False
                 port = _parse_port(data.get("onebot_port"), "OneBot 11")
                 if port is not None:
                     current["onebot"]["port"] = port
@@ -564,6 +567,7 @@ async def complete_wizard(request: Request, data: dict):
                 ob12_cfg["enabled"] = True
                 tg_cfg["enabled"] = False
                 qq_cfg["enabled"] = False
+                feishu_cfg["enabled"] = False
                 port = _parse_port(data.get("onebot12_port"), "OneBot 12")
                 if port is not None:
                     ob12_cfg["port"] = port
@@ -579,6 +583,7 @@ async def complete_wizard(request: Request, data: dict):
                 tg_cfg["enabled"] = True
                 tg_cfg["token"] = tg_token
                 qq_cfg["enabled"] = False
+                feishu_cfg["enabled"] = False
             elif platform == "qq":
                 qq_app_id = str(data.get("qq_app_id", "") or "").strip()
                 qq_app_secret = str(data.get("qq_app_secret", "") or "").strip()
@@ -593,6 +598,25 @@ async def complete_wizard(request: Request, data: dict):
                 qq_cfg["app_id"] = qq_app_id
                 qq_cfg["app_secret"] = qq_app_secret
                 qq_cfg["sandbox"] = bool(data.get("qq_sandbox", False))
+                feishu_cfg["enabled"] = False
+            elif platform == "feishu":
+                fs_app_id = str(data.get("feishu_app_id", "") or "").strip()
+                fs_app_secret = str(data.get("feishu_app_secret", "") or "").strip()
+                if not fs_app_id or not fs_app_secret:
+                    raise HTTPException(
+                        status_code=400, detail="飞书 / Lark 机器人需填写 App ID 与 App Secret"
+                    )
+                fs_domain = str(data.get("feishu_domain", "feishu") or "feishu").strip().lower()
+                if fs_domain not in ("feishu", "lark"):
+                    raise HTTPException(status_code=400, detail="飞书服务区域仅支持 feishu 或 lark")
+                current["onebot"]["enabled"] = False
+                ob12_cfg["enabled"] = False
+                tg_cfg["enabled"] = False
+                qq_cfg["enabled"] = False
+                feishu_cfg["enabled"] = True
+                feishu_cfg["app_id"] = fs_app_id
+                feishu_cfg["app_secret"] = fs_app_secret
+                feishu_cfg["domain"] = fs_domain
             # platform == "none"：保留默认禁用/现状，由用户稍后在设置页自行启用
 
             # 2. LLM 配置（支持 skip_llm 跳过；Ollama 免 API Key；保留自定义 api_url/model）

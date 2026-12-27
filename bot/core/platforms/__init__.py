@@ -20,11 +20,13 @@
 - OneBot12Adapter（onebot12.py）：OneBot 12 原生反向 WebSocket
 - TelegramAdapter（telegram.py）：Telegram Bot API 长轮询
 - QQAdapter（qq.py）：QQ 官方机器人（开放平台 Bot API v2，WebSocket 网关）
+- FeishuAdapter（feishu.py）：飞书 / Lark 官方机器人（WebSocket 长连接 + OpenAPI v1）
 """
 
 from .base import PlatformAdapter
+from .feishu import FeishuAdapter
 from .onebot12 import OneBot12Adapter
 from .qq import QQAdapter
 from .telegram import TelegramAdapter
 
-__all__ = ["PlatformAdapter", "OneBot12Adapter", "QQAdapter", "TelegramAdapter"]
+__all__ = ["PlatformAdapter", "FeishuAdapter", "OneBot12Adapter", "QQAdapter", "TelegramAdapter"]

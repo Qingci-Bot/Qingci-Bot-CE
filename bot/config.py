@@ -624,12 +624,30 @@ class QQConfig(BaseModel):
     max_retries: int = 2  # 网络传输错误最多重试次数
 
 
+class FeishuConfig(BaseModel):
+    """飞书 / Lark 官方机器人适配器配置（WebSocket 长连接模式）
+
+    无需公网 IP / Webhook；在开放平台开启「使用长连接接收事件」并订阅
+    ``im.message.receive_v1`` 后填入 App ID 与 App Secret 即可使用。
+    """
+
+    name: str = "feishu"
+    enabled: bool = False
+    app_id: str = ""  # 开放平台 App ID（形如 cli_xxx）
+    app_secret: str = ""  # 开放平台 App Secret（勿泄露）
+    domain: Literal["feishu", "lark"] = "feishu"  # 服务区域：feishu（国内）/ lark（国际）
+    api_base: str = ""  # 留空按 domain 自动选择 open.feishu.cn / open.larksuite.com
+    request_timeout: float = 30.0  # HTTP 请求超时（秒）
+    max_retries: int = 2  # 网络传输错误最多重试次数
+
+
 class PlatformsConfig(BaseModel):
     """多平台适配器配置（onebot 为内置默认平台，走 onebot.* 配置）"""
 
     telegram: TelegramConfig = TelegramConfig()
     onebot12: OneBot12Config = OneBot12Config()
     qq: QQConfig = QQConfig()
+    feishu: FeishuConfig = FeishuConfig()
 
 
 class ApiConfig(BaseModel):

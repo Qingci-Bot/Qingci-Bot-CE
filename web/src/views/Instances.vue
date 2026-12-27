@@ -35,6 +35,11 @@ const platformOptions = [
     label: 'QQ 官方机器人',
     hint: 'QQ 开放平台 Bot API v2（创建后在「系统设置」中填写 AppID / AppSecret）',
   },
+  {
+    value: 'feishu',
+    label: '飞书 / Lark',
+    hint: '官方 WebSocket 长连接（创建后在「系统设置」中填写 App ID / App Secret）',
+  },
 ];
 
 function platformLabel(value) {
@@ -48,6 +53,7 @@ const adapterLabels = [
   { key: 'onebot12', label: 'OneBot 12' },
   { key: 'telegram', label: 'Telegram' },
   { key: 'qq', label: 'QQ 官方机器人' },
+  { key: 'feishu', label: '飞书 / Lark' },
 ];
 
 function enabledAdapters(adapters) {

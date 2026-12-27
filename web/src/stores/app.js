@@ -72,6 +72,14 @@ const defaultConfig = {
       app_secret: '',
       sandbox: false,
     },
+    feishu: {
+      name: 'feishu',
+      enabled: false,
+      app_id: '',
+      app_secret: '',
+      domain: 'feishu',
+      api_base: '',
+    },
   },
   rate_limit: {
     enabled: false,

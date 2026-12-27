@@ -30,6 +30,14 @@ const form = reactive({
     telegram: { name: 'telegram', enabled: false, token: '', poll_interval: 1.0 },
     onebot12: { name: 'onebot12', enabled: false, host: '127.0.0.1', port: 3002, access_token: '' },
     qq: { name: 'qq', enabled: false, app_id: '', app_secret: '', sandbox: false },
+    feishu: {
+      name: 'feishu',
+      enabled: false,
+      app_id: '',
+      app_secret: '',
+      domain: 'feishu',
+      api_base: '',
+    },
   },
   api_key: '',
 });
@@ -39,6 +47,11 @@ const showServerKey = ref(false);
 const showLocalKey = ref(false);
 const showTelegramToken = ref(false);
 const showQqSecret = ref(false);
+const showFeishuSecret = ref(false);
+const FEISHU_DOMAINS = [
+  { value: 'feishu', label: '飞书（国内 open.feishu.cn）' },
+  { value: 'lark', label: 'Lark（国际 open.larksuite.com）' },
+];
 const runLogEnabled = ref(true);
 
 // "有未保存更改"提示：开关/表单拨动后与已保存快照不一致即置脏标记，
@@ -80,6 +93,7 @@ function resetForm() {
   const telegram = (store.config.platforms || {}).telegram || {};
   const onebot12 = (store.config.platforms || {}).onebot12 || {};
   const qq = (store.config.platforms || {}).qq || {};
+  const feishu = (store.config.platforms || {}).feishu || {};
   Object.assign(form, {
     bot: {
       name: bot.name || 'Qingci-Bot CE',
@@ -116,6 +130,14 @@ function resetForm() {
         app_id: qq.app_id || '',
         app_secret: qq.app_secret || '',
         sandbox: qq.sandbox || false,
+      },
+      feishu: {
+        name: 'feishu',
+        enabled: feishu.enabled || false,
+        app_id: feishu.app_id || '',
+        app_secret: feishu.app_secret || '',
+        domain: feishu.domain || 'feishu',
+        api_base: feishu.api_base || '',
       },
     },
     api_key: store.config.api_key || '',
@@ -487,6 +509,83 @@ async function saveConfigJson() {
         官方机器人<strong>没有好友 / 群列表接口</strong>，且被动回复有时效与条数限制（群聊 5 分钟 /
         5 条，单聊 60 分钟 / 4 条），超出后需用户再次发消息。
         <strong>修改后需要重启 Bot 才能生效。</strong>AppSecret 已配置时显示为
+        <code>***</code>，留空保存不会清空原值。
+      </div>
+    </div>
+
+    <div v-else-if="currentPlatform === 'feishu'" class="card fade-in">
+      <div class="card-header">
+        <div class="card-title">飞书 / Lark 机器人连接</div>
+      </div>
+      <div class="platform-cfg">
+        <div class="platform-cfg-head">
+          <div class="form-group grow">
+            <label>飞书 / Lark 官方机器人（WebSocket 长连接）</label>
+            <div class="switch-row">
+              <AppSwitch
+                v-model="form.platforms.feishu.enabled"
+                aria-label="启用飞书 / Lark 机器人"
+              />
+              <span class="text-muted" style="font-size: 13px">
+                {{ form.platforms.feishu.enabled ? '已启用' : '已停用' }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="cfg-feishu-appid">App ID</label>
+            <input
+              id="cfg-feishu-appid"
+              v-model="form.platforms.feishu.app_id"
+              type="text"
+              placeholder="例如：cli_xxxxxxxx"
+              aria-label="飞书机器人 App ID"
+            />
+          </div>
+          <div class="form-group">
+            <label for="cfg-feishu-secret">App Secret</label>
+            <input
+              id="cfg-feishu-secret"
+              v-model="form.platforms.feishu.app_secret"
+              :type="showFeishuSecret ? 'text' : 'password'"
+              placeholder="填写应用 App Secret"
+              aria-label="飞书机器人 App Secret"
+            />
+          </div>
+          <div class="form-group">
+            <label for="cfg-feishu-domain">服务区域</label>
+            <AppSelect
+              id="cfg-feishu-domain"
+              v-model="form.platforms.feishu.domain"
+              :options="FEISHU_DOMAINS"
+              aria-label="飞书服务区域"
+            />
+          </div>
+          <div class="form-group">
+            <label for="cfg-feishu-apibase">自定义 API 地址（可选）</label>
+            <input
+              id="cfg-feishu-apibase"
+              v-model="form.platforms.feishu.api_base"
+              type="text"
+              placeholder="留空按服务区域自动选择"
+              aria-label="飞书自定义 API 地址"
+            />
+          </div>
+        </div>
+        <div class="form-group" style="margin-top: 8px">
+          <button class="btn btn-secondary btn-sm" @click="showFeishuSecret = !showFeishuSecret">
+            {{ showFeishuSecret ? '隐藏' : '显示' }} App Secret
+          </button>
+        </div>
+      </div>
+      <div class="hint-text" style="margin-top: 16px">
+        在
+        <a href="https://open.feishu.cn/app" target="_blank" rel="noopener">飞书开放平台</a>
+        （或 <a href="https://open.larksuite.com/app" target="_blank" rel="noopener">Lark</a>）
+        启用「机器人」能力、在「事件与回调」中选择<strong>使用长连接接收事件</strong>并订阅
+        <code>im.message.receive_v1</code>。无需公网 IP 或 Webhook。
+        <strong>修改后需要重启 Bot 才能生效。</strong>App Secret 已配置时显示为
         <code>***</code>，留空保存不会清空原值。
       </div>
     </div>
