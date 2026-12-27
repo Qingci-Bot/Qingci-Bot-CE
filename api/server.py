@@ -20,6 +20,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.auth import _get_configured_api_key
 from bot.broadcast import register_broker, unregister_broker
@@ -150,6 +152,33 @@ async def lifespan(app: FastAPI):
     logger.info("API 服务已关闭")
 
 
+class _SecurityHeadersMiddleware:
+    """纯 ASGI 安全响应头中间件（替代 Starlette BaseHTTPMiddleware）
+
+    直接拦截 http.response.start 注入默认安全响应头，避免 BaseHTTPMiddleware
+    的子任务 + 内存流机制在客户端中止/断连（如插件 iframe 跳转或抽屉快速切换）
+    时抛出 ``RuntimeError: No response returned.``。
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
 def create_app() -> FastAPI:
     """创建 FastAPI 应用"""
     from bot import __version__
@@ -179,14 +208,8 @@ def create_app() -> FastAPI:
     # 避免为小的 JSON 响应增加压缩开销（小响应压缩收益低于 CPU 成本）。
     app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-    # 基础安全响应头（X-Frame-Options 兼容 WebUI 在桌面窗口内嵌与插件 iframe）
-    @app.middleware("http")
-    async def _security_headers(request, call_next):
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        return response
+    # 基础安全响应头（纯 ASGI 实现，避免 BaseHTTPMiddleware 在断连/取消时抛 No response returned）
+    app.add_middleware(_SecurityHeadersMiddleware)
 
     # ── 全局异常处理 ──────────────────────────────────────────
     from fastapi import Request

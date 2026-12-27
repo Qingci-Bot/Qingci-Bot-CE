@@ -431,3 +431,100 @@ def test_ws_chat_tool_events_and_image_validation(monkeypatch):
             assert m3 == {"type": "delta", "text": "收到"}
             assert m4 == {"type": "done"}
             assert captured_images == [("请查看并描述这张图片", ["data:image/png;base64,iVBORw=="])]
+
+
+class TestSecurityHeadersMiddleware:
+    """纯 ASGI 安全响应头中间件回归测试（避免 BaseHTTPMiddleware 抛 No response returned）"""
+
+    def test_app_uses_pure_asgi_security_middleware(self):
+        from starlette.middleware.base import BaseHTTPMiddleware
+
+        from api.server import _SecurityHeadersMiddleware, create_app
+
+        app = create_app()
+        assert any(m.cls is _SecurityHeadersMiddleware for m in app.user_middleware)
+        assert not any(
+            isinstance(m.cls, type) and issubclass(m.cls, BaseHTTPMiddleware)
+            for m in app.user_middleware
+        )
+
+    def test_security_headers_injected_on_plugin_static_gzip_and_preserved(self, monkeypatch):
+        from api.server import _SecurityHeadersMiddleware, create_app
+        from bot.plugin.manager_web import _AuthStaticFiles
+
+        app = create_app()
+        app.mount(
+            "/api/plugin-data/reminder",
+            _AuthStaticFiles(directory="bot/plugin/builtin/reminder/web", html=True),
+            name="plugin-static-reminder-0",
+        )
+        monkeypatch.setattr("api.auth._get_configured_api_key", lambda: "test-key")
+
+        with TestClient(app) as client:
+            resp = client.get(
+                "/api/plugin-data/reminder/",
+                headers={"X-API-Key": "test-key", "Accept-Encoding": "gzip"},
+            )
+            assert resp.status_code == 200
+            assert resp.headers["x-content-type-options"] == "nosniff"
+            assert resp.headers["x-frame-options"] == "SAMEORIGIN"
+            assert resp.headers["referrer-policy"] == "no-referrer"
+
+        # 已有安全响应头不会被覆盖（setdefault 语义）
+        import asyncio
+
+        sent: list[dict] = []
+
+        async def _inner_with_custom_header(scope, receive, send):
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 200,
+                    "headers": [(b"x-frame-options", b"DENY")],
+                }
+            )
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        async def _run():
+            mw = _SecurityHeadersMiddleware(_inner_with_custom_header)
+
+            async def _recv():
+                return {"type": "http.disconnect"}
+
+            async def _send(msg):
+                sent.append(msg)
+
+            await mw({"type": "http"}, _recv, _send)
+
+        asyncio.run(_run())
+        headers = dict(sent[0]["headers"])
+        assert headers[b"x-frame-options"] == b"DENY"
+        assert headers[b"x-content-type-options"] == b"nosniff"
+        assert headers[b"referrer-policy"] == b"no-referrer"
+
+    def test_early_exit_without_response_and_non_http_passthrough(self):
+        import asyncio
+
+        from api.server import _SecurityHeadersMiddleware
+
+        called_scopes: list[str] = []
+
+        async def _noop_inner(scope, receive, send):
+            called_scopes.append(scope["type"])
+            # 模拟客户端在 http.response.start 之前断连/取消，直接返回不发响应
+
+        async def _run():
+            mw = _SecurityHeadersMiddleware(_noop_inner)
+
+            async def _recv():
+                return {"type": "http.disconnect"}
+
+            async def _send(_msg):
+                pass
+
+            await mw({"type": "http"}, _recv, _send)
+            await mw({"type": "websocket"}, _recv, _send)
+            await mw({"type": "lifespan"}, _recv, _send)
+
+        asyncio.run(_run())
+        assert called_scopes == ["http", "websocket", "lifespan"]
