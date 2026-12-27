@@ -74,6 +74,10 @@ export function buildConfigPayload({ form, runLogEnabled, currentConfig }) {
       ...form.platforms.qq,
       name: 'qq',
     },
+    feishu: {
+      ...form.platforms.feishu,
+      name: 'feishu',
+    },
   };
   const ob12Port = numberOrOmit(form.platforms.onebot12.port);
   if (ob12Port !== undefined) {

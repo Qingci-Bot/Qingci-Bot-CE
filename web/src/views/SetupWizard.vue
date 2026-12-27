@@ -11,6 +11,12 @@ import { request } from '../api/request';
 import { invalidateWizardStatusCache } from '../router';
 import { useAppStore } from '../stores/app';
 import AppCheckbox from '../components/form/AppCheckbox.vue';
+import AppSelect from '../components/form/AppSelect.vue';
+
+const FEISHU_DOMAINS = [
+  { value: 'feishu', label: '飞书（国内 open.feishu.cn）' },
+  { value: 'lark', label: 'Lark（国际 open.larksuite.com）' },
+];
 
 const router = useRouter();
 const store = useAppStore();
@@ -51,6 +57,12 @@ const platforms = [
     adminPlaceholder: '入群/单聊后发 /whoami 查看 OpenID',
   },
   {
+    value: 'feishu',
+    label: '飞书 / Lark',
+    desc: '飞书 / Lark 官方长连接（无需公网 IP）',
+    adminPlaceholder: '入群/单聊后发 /whoami 查看内部 ID',
+  },
+  {
     value: 'none',
     label: '暂不配置平台',
     desc: '仅使用 Web 调试台，稍后在设置页配置',
@@ -66,6 +78,9 @@ const telegramBotToken = ref('');
 const qqAppId = ref('');
 const qqAppSecret = ref('');
 const qqSandbox = ref(false);
+const feishuAppId = ref('');
+const feishuAppSecret = ref('');
+const feishuDomain = ref('feishu');
 const adminId = ref('');
 
 // Step 2: AI 模型（LLM）
@@ -158,6 +173,10 @@ function validateStep1() {
   } else if (platform.value === 'qq') {
     if (!qqAppId.value.trim() || !qqAppSecret.value.trim()) {
       return '请填写 QQ 官方机器人的 AppID 与 AppSecret';
+    }
+  } else if (platform.value === 'feishu') {
+    if (!feishuAppId.value.trim() || !feishuAppSecret.value.trim()) {
+      return '请填写飞书 / Lark 机器人的 App ID 与 App Secret';
     }
   }
   return '';
@@ -274,6 +293,10 @@ async function completeSetup() {
       body.qq_app_id = qqAppId.value.trim();
       body.qq_app_secret = qqAppSecret.value.trim();
       body.qq_sandbox = qqSandbox.value;
+    } else if (platform.value === 'feishu') {
+      body.feishu_app_id = feishuAppId.value.trim();
+      body.feishu_app_secret = feishuAppSecret.value.trim();
+      body.feishu_domain = feishuDomain.value;
     }
 
     if (!skipLlm.value) {
@@ -339,6 +362,10 @@ const platformSummaryDetail = computed(() => {
   if (platform.value === 'qq') {
     const id = qqAppId.value.trim();
     return id ? `AppID ${id}${qqSandbox.value ? '（沙箱）' : ''}` : '(未填写)';
+  }
+  if (platform.value === 'feishu') {
+    const id = feishuAppId.value.trim();
+    return id ? `App ID ${id}（${feishuDomain.value === 'lark' ? 'Lark' : '飞书'}）` : '(未填写)';
   }
   return '稍后在系统设置配置';
 });
@@ -501,6 +528,47 @@ const platformSummaryDetail = computed(() => {
             </div>
             <div class="checkbox-row">
               <AppCheckbox v-model="qqSandbox" label="连接沙箱环境（仅接收沙箱测试群/单聊消息）" />
+            </div>
+          </template>
+
+          <!-- 飞书 / Lark -->
+          <template v-else-if="platform === 'feishu'">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="wiz-feishu-appid" class="form-label"
+                  >App ID <span class="optional">（飞书 / Lark 开放平台）</span></label
+                >
+                <input
+                  id="wiz-feishu-appid"
+                  v-model="feishuAppId"
+                  type="text"
+                  class="form-input"
+                  placeholder="例如：cli_xxxxxxxx"
+                  aria-label="飞书机器人 App ID"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="form-group">
+                <label for="wiz-feishu-secret" class="form-label">App Secret</label>
+                <input
+                  id="wiz-feishu-secret"
+                  v-model="feishuAppSecret"
+                  type="password"
+                  class="form-input"
+                  placeholder="填写应用 App Secret"
+                  aria-label="飞书机器人 App Secret"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="wiz-feishu-domain" class="form-label">服务区域</label>
+              <AppSelect
+                id="wiz-feishu-domain"
+                v-model="feishuDomain"
+                :options="FEISHU_DOMAINS"
+                aria-label="飞书服务区域"
+              />
             </div>
           </template>
 

@@ -241,12 +241,12 @@ async def transcode_for_platform(
         silk = await audio_to_silk(data, source_fmt=fmt)
         return silk, "silk"
 
-    if plat == "telegram":
+    if plat in ("telegram", "feishu"):
         try:
             ogg = await audio_to_ogg_opus(data, source_fmt=fmt)
             return ogg, "ogg"
         except AudioTranscodeError as e:
-            logger.warning("Telegram OGG/Opus 转码不可用，回退原始 %s 格式发送: %s", fmt, e)
+            logger.warning("%s OGG/Opus 转码不可用，回退原始 %s 格式发送: %s", plat, fmt, e)
             return data, fmt
 
     if plat in ("onebot", "onebot12") and onebot_silk:

@@ -44,6 +44,14 @@ platforms:
     api_base: ''               # 留空按 sandbox 自动选择正式/沙箱 OpenAPI 地址
     request_timeout: 30.0      # HTTP 请求超时（秒）
     max_retries: 2             # 网络传输错误最多重试次数
+  feishu:                      # 飞书 / Lark 官方机器人（WebSocket 长连接，默认关闭）
+    enabled: false             # true 启用后通过长连接接收事件（无需公网 IP / Webhook）
+    app_id: ''                 # 开放平台 App ID（形如 cli_xxx）
+    app_secret: ''             # 开放平台 App Secret（勿泄露）
+    domain: feishu             # 服务区域：feishu（国内飞书）/ lark（国际 Lark）
+    api_base: ''               # 留空按 domain 自动选择 open.feishu.cn / open.larksuite.com
+    request_timeout: 30.0      # HTTP 请求超时（秒）
+    max_retries: 2             # 网络传输错误最多重试次数
 market:
   url: https://gitee.com/qingci-bot/Plugin-Market.git  # 插件市场索引仓库（默认指 Gitee 国内镜像，拉取更快；可改 https://github.com/Qingci-Bot/Plugin-Market.git 切换 GitHub 主仓库）
   mirror_url: https://github.com/Qingci-Bot/Plugin-Market.git  # 备用市场源（可选）：主源拉取失败时自动回退（如切回 GitHub 主仓库）

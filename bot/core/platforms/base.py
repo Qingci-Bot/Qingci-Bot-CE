@@ -346,6 +346,17 @@ def make_platform(platform_cfg: Any) -> PlatformAdapter | None:
             request_timeout=float(getattr(platform_cfg, "request_timeout", 30.0) or 30.0),
             max_retries=int(getattr(platform_cfg, "max_retries", 2) or 0),
         )
+    if name == "feishu":
+        from .feishu import FeishuAdapter
+
+        return FeishuAdapter(
+            app_id=str(getattr(platform_cfg, "app_id", "") or ""),
+            app_secret=str(getattr(platform_cfg, "app_secret", "") or ""),
+            domain=str(getattr(platform_cfg, "domain", "feishu") or "feishu"),
+            api_base=str(getattr(platform_cfg, "api_base", "") or ""),
+            request_timeout=float(getattr(platform_cfg, "request_timeout", 30.0) or 30.0),
+            max_retries=int(getattr(platform_cfg, "max_retries", 2) or 0),
+        )
     logger.warning(f"未知的平台适配器: {name}")
     return None
 

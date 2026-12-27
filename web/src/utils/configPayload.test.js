@@ -27,6 +27,14 @@ function makeForm() {
         access_token: '',
       },
       qq: { name: 'qq', enabled: true, app_id: '10001', app_secret: 'sec-abc', sandbox: false },
+      feishu: {
+        name: 'feishu',
+        enabled: false,
+        app_id: 'cli_123',
+        app_secret: 'fs-sec',
+        domain: 'feishu',
+        api_base: '',
+      },
     },
     api_key: 'key-1',
   };
@@ -48,13 +56,21 @@ describe('buildConfigPayload', () => {
     });
   });
 
-  it('三个平台节都要在 payload 里，一个都不能少', () => {
+  it('四个平台节都要在 payload 里，一个都不能少', () => {
     const payload = buildConfigPayload({
       form: makeForm(),
       runLogEnabled: true,
       currentConfig: {},
     });
-    expect(Object.keys(payload.platforms).sort()).toEqual(['onebot12', 'qq', 'telegram']);
+    expect(Object.keys(payload.platforms).sort()).toEqual(['feishu', 'onebot12', 'qq', 'telegram']);
+    expect(payload.platforms.feishu).toEqual({
+      name: 'feishu',
+      enabled: false,
+      app_id: 'cli_123',
+      app_secret: 'fs-sec',
+      domain: 'feishu',
+      api_base: '',
+    });
     expect(payload.onebot.port).toBe(3001);
     expect(payload.platforms.onebot12.port).toBe(3002);
     expect(payload.platforms.telegram.poll_interval).toBe(1.0);
@@ -93,10 +109,12 @@ describe('buildConfigPayload', () => {
   it('敏感字段为脱敏占位符 "***" 时原样上送（后端负责过滤保留原值）', () => {
     const form = makeForm();
     form.platforms.qq.app_secret = '***';
+    form.platforms.feishu.app_secret = '***';
     form.onebot.access_token = '***';
     const currentConfig = { log: { level: 'INFO' } };
     const payload = buildConfigPayload({ form, runLogEnabled: false, currentConfig });
     expect(payload.platforms.qq.app_secret).toBe('***');
+    expect(payload.platforms.feishu.app_secret).toBe('***');
     expect(payload.onebot.access_token).toBe('***');
   });
 
