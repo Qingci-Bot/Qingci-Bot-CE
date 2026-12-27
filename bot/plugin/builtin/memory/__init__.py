@@ -56,6 +56,7 @@ from ...matcher import MatcherContext, on_command
 from ...permission import EVERYONE
 from ...protocol.base import PluginStatus
 from ...subcommands import with_subcommands
+from .._runtime import BuiltinRuntimeMixin
 from . import emotion
 from .extract import Fact, extract_facts
 from .graph import MAX_NODES, build_graph
@@ -277,7 +278,7 @@ class MemorySettings:
         return s
 
 
-class MemoryPlugin(PluginBase):
+class MemoryPlugin(BuiltinRuntimeMixin, PluginBase):
     """记忆插件：短期/长期/永久三层 + 自主演化"""
 
     Config = _MemoryPluginConfig
@@ -353,12 +354,6 @@ class MemoryPlugin(PluginBase):
 
     def _register_llm_tools(self) -> None:
         """注册用户隔离的记忆 Function Calling 工具（仅当 tool_registry 就绪时）"""
-        registry = self.tool_registry
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        if registry is None:
-            return
-
         specs: list[tuple[str, str, dict[str, Any], Callable[..., Any]]] = [
             (
                 "memory_search",
@@ -414,29 +409,7 @@ class MemoryPlugin(PluginBase):
                 self._tool_forget,
             ),
         ]
-        for tool_name, desc, params, handler in specs:
-            try:
-                registry.register(tool_name, desc, params, handler, replace=True)
-                self._registered_tools[tool_name] = handler
-            except Exception:
-                logger.exception(f"注册记忆工具 {tool_name} 失败")
-
-    def _unregister_llm_tools(self) -> None:
-        if not self._registered_tools:
-            return
-        registry = self.tool_registry
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        if registry is not None:
-            for tool_name, handler in list(self._registered_tools.items()):
-                try:
-                    registry.unregister(tool_name, handler=handler)
-                except TypeError:
-                    # 兼容未扩展 handler 参数的自定义 registry 替身
-                    registry.unregister(tool_name)
-                except Exception:
-                    logger.debug(f"注销记忆工具 {tool_name} 失败", exc_info=True)
-        self._registered_tools.clear()
+        self._register_tool_specs(specs, log=logger, label="记忆")
 
     def _schedule_evolve(self) -> None:
         scheduler = self.scheduler

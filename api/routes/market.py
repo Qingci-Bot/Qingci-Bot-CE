@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from api.audit import record_audit
 from api.auth import require_auth
-from bot.core.bot import get_bot as _get_bot
+from api.routes._deps import require_bot as _get_bot_instance
 from bot.plugin.market import DEFAULT_MARKET_URL, MarketError, MarketManager
 
 logger = logging.getLogger("qingci-bot.api.market")
@@ -29,13 +29,6 @@ class MarketSourceUpdate(BaseModel):
     """市场源更新请求体"""
 
     url: str = Field(..., description="市场源地址（git 仓库或 HTTP 索引）")
-
-
-def _get_bot_instance():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        raise HTTPException(status_code=503, detail="Bot 未初始化，请先启动 Bot 服务") from None
 
 
 def _reset_market_manager(bot) -> None:

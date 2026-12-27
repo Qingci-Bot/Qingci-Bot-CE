@@ -27,7 +27,7 @@ from .dispatcher import MessageDispatcher
 # 用在 except 子句里，必须是运行时导入——放进 TYPE_CHECKING 会让
 # `except PlatformNotConfigured` 求值时抛 NameError，把「未配置 QQ」这个
 # 正常状态变成整个后端起崩（v1.22.3-rc1 实测）。
-from .platforms.base import PlatformNotConfigured, make_platform
+from .platforms.base import PlatformNotConfigured, build_extra_platforms, make_platform
 from .scope import get_scope
 from .tasks import spawn_background_task
 
@@ -171,14 +171,9 @@ class QingciBot:
                     cq._access_token = self.connection.access_token
 
         self.platforms = {"onebot": self.connection}
-        _platforms_cfg = self.config.config.platforms
-        for _attr in ("telegram", "onebot12", "qq", "feishu"):
-            _cfg = getattr(_platforms_cfg, _attr, None)
-            if _cfg is None or not getattr(_cfg, "enabled", False):
-                continue
-            _adapter = make_platform(_cfg)
-            if _adapter is not None:
-                self.platforms[_adapter.name] = _adapter
+        self.platforms.update(
+            build_extra_platforms(self.config.config.platforms, factory=make_platform)
+        )
         # 新适配器实例不持有旧实例上注册的 API 钩子，按 bot 级名单重挂
         self._attach_api_hooks()
 

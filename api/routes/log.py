@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 
 from api.audit import record_audit
 from api.auth import require_auth
-from bot.core.bot import get_bot as _get_bot
+from api.routes._deps import require_bot as _get_bot_instance
 
 logger = logging.getLogger("qingci-bot.api.log")
 
@@ -34,13 +34,6 @@ _EXPORT_COLUMNS = (
     "created_at",
 )
 _EXPORT_BATCH_SIZE = 1000
-
-
-def _get_bot_instance():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        raise HTTPException(status_code=503, detail="Bot 未初始化，请先启动 Bot 服务") from None
 
 
 @router.get("/messages", dependencies=[Depends(require_auth)])

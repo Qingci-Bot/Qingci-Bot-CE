@@ -13,6 +13,7 @@ import DataManagementCard from '../components/settings/DataManagementCard.vue';
 import { useAppStore } from '../stores/app';
 import { useToast } from '../composables/useToast';
 import { buildConfigPayload } from '../utils/configPayload';
+import { FEISHU_DOMAINS } from '../utils/platforms';
 
 const store = useAppStore();
 const { showToast } = useToast();
@@ -48,10 +49,6 @@ const showLocalKey = ref(false);
 const showTelegramToken = ref(false);
 const showQqSecret = ref(false);
 const showFeishuSecret = ref(false);
-const FEISHU_DOMAINS = [
-  { value: 'feishu', label: '飞书（国内 open.feishu.cn）' },
-  { value: 'lark', label: 'Lark（国际 open.larksuite.com）' },
-];
 const runLogEnabled = ref(true);
 
 // "有未保存更改"提示：开关/表单拨动后与已保存快照不一致即置脏标记，

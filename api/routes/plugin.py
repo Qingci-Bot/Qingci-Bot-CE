@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from api.audit import record_audit
 from api.auth import require_auth
+from api.routes._deps import require_bot
 from bot.core.bot import get_bot as _get_bot
 from bot.plugin._loading import _BUILTIN_PLUGINS as _BUILTIN_PLUGIN_NAMES
 
@@ -44,10 +45,7 @@ def _is_safe_module_path(module_path: str) -> bool:
 
 
 def _get_bot_instance():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        raise HTTPException(status_code=503, detail="Bot 未初始化，请先启动 Bot 服务") from None
+    return require_bot(getter=_get_bot)
 
 
 @router.get("", dependencies=[Depends(require_auth)])

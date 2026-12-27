@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import gzip
-import hashlib
 import json
 import logging
 import mimetypes
@@ -45,7 +44,15 @@ from qingci_plugin_sdk.segments import Message
 from websockets.asyncio.client import connect as ws_connect
 
 from ...errors import AppError
-from .base import PlatformAdapter, PlatformNotConfigured, cancel_and_await
+from .base import (
+    PlatformAdapter,
+    PlatformNotConfigured,
+    cancel_and_await,
+    decode_inline_or_file_media,
+    guess_mime,
+    lru_put,
+    stable_hash_id,
+)
 
 logger = logging.getLogger("qingci-bot.platforms.feishu")
 
@@ -300,30 +307,10 @@ def decode_frame(data: bytes) -> FeishuFrame:
     return frame
 
 
-# ============ 稳定 ID 工具 ============
+# ============ 稳定 ID 工具（复用 base.py） ============
 
-
-def _stable_id(prefix: str, raw_id: str) -> int:
-    """blake2b 带类型前缀的稳定 63 位正整数哈希（重启后保持不变）"""
-    digest = hashlib.blake2b(f"{prefix}:{raw_id}".encode(), digest_size=8).digest()
-    val = int.from_bytes(digest, "big") & ((1 << 63) - 1)
-    return val or 1
-
-
-def _guess_mime(data: bytes, fallback: str = "application/octet-stream") -> str:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data.startswith((b"GIF87a", b"GIF89a")):
-        return "image/gif"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data.startswith(b"OggS"):
-        return "audio/ogg"
-    if data.startswith((b"ID3", b"\xff\xfb", b"\xff\xf3")):
-        return "audio/mpeg"
-    return fallback
+_stable_id = stable_hash_id
+_guess_mime = guess_mime
 
 
 # ============ 飞书 / Lark 适配器 ============
@@ -412,10 +399,7 @@ class FeishuAdapter(PlatformAdapter):
 
     @staticmethod
     def _remember(cache: OrderedDict[Any, Any], key: Any, value: Any, limit: int) -> None:
-        cache[key] = value
-        cache.move_to_end(key)
-        while len(cache) > limit:
-            cache.popitem(last=False)
+        lru_put(cache, key, value, limit)
 
     def _map_user_id(self, open_id: str, nickname: str = "") -> int:
         if not open_id:
@@ -1089,27 +1073,23 @@ class FeishuAdapter(PlatformAdapter):
         return media, text, reply_id
 
     async def _read_media_bytes(self, ref: str, default_name: str) -> tuple[bytes, str]:
-        if ref.startswith("base64://"):
-            return base64.b64decode(ref[9:]), default_name
-        if ref.startswith("data:"):
-            header, _, payload = ref.partition(",")
-            raw = base64.b64decode(payload)
-            if "image/png" in header:
-                default_name = default_name or "image.png"
-            elif "audio/ogg" in header:
-                default_name = default_name or "audio.ogg"
-            elif "audio/mpeg" in header:
-                default_name = default_name or "audio.mp3"
-            return raw, default_name
+        decoded = decode_inline_or_file_media(ref, default_name=default_name)
+        if decoded is not None:
+            raw, fname, mime = decoded
+            if ref.startswith("data:") and not fname:
+                if mime == "image/png":
+                    fname = "image.png"
+                elif mime == "audio/ogg":
+                    fname = "audio.ogg"
+                elif mime == "audio/mpeg":
+                    fname = "audio.mp3"
+            return raw, fname
         if ref.startswith(("http://", "https://")):
             resp = await self._get_http().get(ref, follow_redirects=True)
             resp.raise_for_status()
             fname = Path(urlparse(ref).path).name or default_name
             return resp.content, fname
-        path = Path(ref)
-        if not path.is_file():
-            raise ValueError(f"飞书富媒体发送失败：文件不存在或无效引用: {ref}")
-        return path.read_bytes(), path.name
+        raise ValueError(f"飞书富媒体发送失败：文件不存在或无效引用: {ref}")
 
     async def _upload_image(self, ref: str) -> str:
         raw, fname = await self._read_media_bytes(ref, "image.png")
@@ -1249,17 +1229,7 @@ class FeishuAdapter(PlatformAdapter):
         return {"file_id": file_id, "url": data_uri, "base64": b64, "mime": mime}
 
     async def call_api(self, action: str, params: dict | None = None, timeout: float = 30) -> dict:
-        params = dict(params or {})
-        for hook in list(self._api_call_hooks):
-            try:
-                modified = hook(action, dict(params))
-                if asyncio.iscoroutine(modified) or hasattr(modified, "__await__"):
-                    modified = await modified
-                if modified is not None:
-                    params = modified
-            except Exception:
-                logger.exception("平台接口调用钩子异常: %s", action)
-                raise
+        params = await self._run_api_call_hooks(action, params)
 
         if action in ("send_private_msg", "send_group_msg"):
             detail_type = "group" if action == "send_group_msg" else "private"

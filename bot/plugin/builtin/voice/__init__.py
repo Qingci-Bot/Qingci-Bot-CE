@@ -17,15 +17,16 @@ from collections.abc import Callable
 from typing import Any
 
 from ....audio import EDGE_VOICES, VoiceService, build_voice_segment
-from ....llm.tools import ToolRegistry, add_reply_attachment, get_current_chat_context
+from ....llm.tools import add_reply_attachment, get_current_chat_context
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...rule import rate_limit
+from .._runtime import BuiltinRuntimeMixin
 
 logger = logging.getLogger("qingci-bot.plugin.voice")
 
 
-class VoicePlugin(PluginBase):
+class VoicePlugin(BuiltinRuntimeMixin, PluginBase):
     """语音合成与管理插件（Matcher + Exports + EventBus）"""
 
     name = "voice"
@@ -39,13 +40,8 @@ class VoicePlugin(PluginBase):
         self._runtime_disabled: bool = False
         self._registered_tools: dict[str, Callable[..., Any]] = {}
 
-    def _resolve_tool_registry(self) -> ToolRegistry | None:
-        registry = self.tool_registry
-        if registry is None and self.bot is not None:
-            registry = getattr(self.bot, "tool_registry", None)
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        return registry
+    def _is_tool_binding_active(self) -> bool:
+        return self._is_tts_active()
 
     def _is_tts_active(self) -> bool:
         voice_cfg = self._voice_cfg()
@@ -57,54 +53,31 @@ class VoicePlugin(PluginBase):
             and getattr(getattr(voice_cfg, "tts", None), "enabled", False)
         )
 
-    def _sync_runtime_bindings(self) -> None:
-        if self._is_tts_active():
-            self._register_llm_tools()
-        else:
-            self._unregister_llm_tools()
-
     def _register_llm_tools(self) -> None:
-        registry = self._resolve_tool_registry()
-        if registry is None:
-            return
-        handler = self._tool_voice_speak
-        try:
-            registry.register(
-                name="voice_speak",
-                description=(
-                    "将一段回复文本合成为语音并随本次回复发送。"
-                    "当用户明确要求发语音、读出来或用语音回复时调用。"
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "text": {
-                            "type": "string",
-                            "description": "要合成为语音朗读的文本内容",
-                        }
+        self._register_tool_specs(
+            [
+                (
+                    "voice_speak",
+                    (
+                        "将一段回复文本合成为语音并随本次回复发送。"
+                        "当用户明确要求发语音、读出来或用语音回复时调用。"
+                    ),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "text": {
+                                "type": "string",
+                                "description": "要合成为语音朗读的文本内容",
+                            }
+                        },
+                        "required": ["text"],
                     },
-                    "required": ["text"],
-                },
-                handler=handler,
-                replace=True,
-            )
-            self._registered_tools["voice_speak"] = handler
-        except Exception:
-            logger.exception("注册语音工具 voice_speak 失败")
-
-    def _unregister_llm_tools(self) -> None:
-        if not self._registered_tools:
-            return
-        registry = self._resolve_tool_registry()
-        if registry is not None:
-            for tool_name, handler in list(self._registered_tools.items()):
-                try:
-                    registry.unregister(tool_name, handler=handler)
-                except TypeError:
-                    registry.unregister(tool_name)
-                except Exception:
-                    logger.debug(f"注销语音工具 {tool_name} 失败", exc_info=True)
-        self._registered_tools.clear()
+                    self._tool_voice_speak,
+                )
+            ],
+            log=logger,
+            label="语音",
+        )
 
     async def _tool_voice_speak(self, text: str) -> str:
         """LLM 可调用的语音合成工具：直接通过附件通道随回复发语音"""
@@ -127,17 +100,6 @@ class VoicePlugin(PluginBase):
     def _voice_cfg(self) -> Any:
         cfg = getattr(self.bot, "config", None) if self.bot is not None else self.config
         return getattr(cfg, "voice", None) if cfg is not None else None
-
-    async def _publish(self, event_type: str, **data: Any) -> None:
-        bus = self.event_bus
-        if bus is None and self.bot is not None:
-            bus = getattr(self.bot, "event_bus", None)
-        if bus is None:
-            return
-        try:
-            await bus.publish(event_type, **data)
-        except Exception:
-            logger.debug(f"发布语音事件 {event_type} 失败", exc_info=True)
 
     def get_status_summary(self) -> dict[str, Any]:
         """返回语音服务运行摘要（零 DB 查询）"""

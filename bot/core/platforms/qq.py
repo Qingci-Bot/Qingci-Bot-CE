@@ -39,14 +39,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import json
 import logging
 import re
 import time
 from collections import OrderedDict
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -54,7 +52,13 @@ from qingci_plugin_sdk.segments import Message
 from websockets.asyncio.client import connect as ws_connect
 
 from ...errors import AppError
-from .base import PlatformAdapter, PlatformNotConfigured, cancel_and_await
+from .base import (
+    PlatformAdapter,
+    PlatformNotConfigured,
+    cancel_and_await,
+    decode_inline_or_file_media,
+    stable_hash_id,
+)
 
 logger = logging.getLogger("qingci-bot.platforms.qq")
 
@@ -749,11 +753,7 @@ class QQAdapter(PlatformAdapter):
         带类型前缀（g/u）哈希，避免群 openid 与用户 openid 映射到同一 ID；
         纯函数计算，重启后同一 openid 仍得同一 ID，会话与统计不会漂移。
         """
-        if not openid:
-            return 0
-        digest = hashlib.blake2b(f"{kind}:{openid}".encode(), digest_size=8).digest()
-        value = int.from_bytes(digest, "big") & 0x7FFF_FFFF_FFFF_FFFF
-        return value or 1
+        return stable_hash_id(kind, openid)
 
     def _remember(self, kind: str, openid: str, nickname: str = "") -> int:
         """登记 openid → 整数 ID（含反向表，供回发消息）"""
@@ -1120,15 +1120,11 @@ class QQAdapter(PlatformAdapter):
     @staticmethod
     def _read_local(ref: str) -> tuple[bytes, str]:
         """读取本地/内联媒体，返回 (字节, 文件名)"""
-        if ref.startswith("base64://"):
-            return base64.b64decode(ref[len("base64://") :]), ""
-        if ref.startswith("data:"):
-            _, _, payload = ref.partition(",")
-            return base64.b64decode(payload), ""
-        path = Path(ref)
-        if not path.is_file():
+        decoded = decode_inline_or_file_media(ref)
+        if decoded is None:
             raise ValueError(f"QQ 富媒体发送失败：文件不存在或不是公网 URL: {ref}")
-        return path.read_bytes(), path.name
+        content, name, _ = decoded
+        return content, name
 
     # ============ 能力透传 ============
 
@@ -1140,17 +1136,7 @@ class QQAdapter(PlatformAdapter):
         - 群管类 OneBot 动作：官方开放平台无此能力，明确报错
         - 以 ``/`` 开头的 action：按原始路径直调 OpenAPI（高级用法/逃生口）
         """
-        params = dict(params or {})
-        for hook in list(self._api_call_hooks):
-            try:
-                modified = hook(action, dict(params))
-                if asyncio.iscoroutine(modified) or hasattr(modified, "__await__"):
-                    modified = await modified
-                if modified is not None:
-                    params = modified
-            except Exception:
-                logger.exception("平台接口调用钩子异常: %s", action)
-                raise
+        params = await self._run_api_call_hooks(action, params)
 
         if action in ("send_private_msg", "send_group_msg"):
             detail_type = "group" if action == "send_group_msg" else "private"

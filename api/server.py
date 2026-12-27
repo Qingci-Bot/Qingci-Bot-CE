@@ -24,6 +24,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.auth import _get_configured_api_key
+from api.routes._deps import get_bot_or_none
 from bot.broadcast import register_broker, unregister_broker
 from bot.core.bot import QingciBot
 from bot.core.bot import get_bot as _get_bot
@@ -33,10 +34,7 @@ from bot.paths import data_root
 
 
 def get_bot() -> QingciBot | None:
-    try:
-        return _get_bot()
-    except RuntimeError:
-        return None
+    return get_bot_or_none(_get_bot)
 
 
 logger = logging.getLogger("qingci-bot.api")

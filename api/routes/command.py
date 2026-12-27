@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from api.audit import record_audit
 from api.auth import require_auth
-from bot.core.bot import get_bot as _get_bot
+from api.routes._deps import require_bot as _get_bot_instance
 from bot.plugin.protocol.permission import describe_permission
 
 logger = logging.getLogger("qingci-bot.api.command")
@@ -27,13 +27,6 @@ class CommandUpdate(BaseModel):
 
     disabled: bool | None = Field(None, description="是否禁用该命令")
     priority: int | None = Field(None, description="优先级（越小越先执行）", ge=0, le=100)
-
-
-def _get_bot_instance():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        raise HTTPException(status_code=503, detail="Bot 未初始化，请先启动 Bot 服务") from None
 
 
 @router.get("/conflicts", dependencies=[Depends(require_auth)])

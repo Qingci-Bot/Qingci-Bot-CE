@@ -23,10 +23,18 @@
 - FeishuAdapter（feishu.py）：飞书 / Lark 官方机器人（WebSocket 长连接 + OpenAPI v1）
 """
 
-from .base import PlatformAdapter
+from .base import EXTRA_PLATFORM_NAMES, PlatformAdapter, build_extra_platforms
 from .feishu import FeishuAdapter
 from .onebot12 import OneBot12Adapter
 from .qq import QQAdapter
 from .telegram import TelegramAdapter
 
-__all__ = ["PlatformAdapter", "FeishuAdapter", "OneBot12Adapter", "QQAdapter", "TelegramAdapter"]
+__all__ = [
+    "EXTRA_PLATFORM_NAMES",
+    "PlatformAdapter",
+    "FeishuAdapter",
+    "OneBot12Adapter",
+    "QQAdapter",
+    "TelegramAdapter",
+    "build_extra_platforms",
+]
