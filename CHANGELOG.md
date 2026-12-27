@@ -5,6 +5,34 @@ All notable changes to Qingci-Bot CE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## \[1.25.0-beta2] - 2026-12-27（预发布：飞书/Lark 适配器、API 稳定性修复、插件测试加固与架构去重）
+
+第二个 `1.25.0` Beta 预发布版，汇聚了自 `1.25.0-beta1` 以来合入的新平台接入、稳定性修复、测试加固与代码复用重构（`#150`–`#154`），升级无需修改现有配置文件。
+
+### Added
+
+- **零新增依赖飞书 / Lark 官方开放平台适配器（`#152`，[feishu.py](bot/core/platforms/feishu.py) / [config.py](bot/config.py) / [Settings.vue](web/src/views/Settings.vue) / [SetupWizard.vue](web/src/views/SetupWizard.vue)）**：
+  - 采用官方 WebSocket 长连接模式（无需公网 IP / Webhook），内建纯 Python `pbbp2` Protobuf 编解码器，支持控制帧 ping/pong 心跳、多帧分片重组、`gzip` 解压与 3 秒内 ACK 回包
+  - 支持 `tenant_access_token` 缓存与提前刷新、鉴权错码自动重试、`im.message.receive_v1` 事件归一化（`text` / `post` / `image` / `audio` / `file` / `media` / 回复段 / 群 `@机器人`）、`blake2b` 稳定 ID 映射、有界 `event_id` 去重与自身消息过滤
+  - `send_msg` 支持回复与直发、原始 `oc_`/`ou_` ID、图片 / 语音（Opus）/ 文件上传；`call_api` 支持 `get_image` / `get_file`（返回 `data:` URI）、`get_group_info`、`delete_msg` 与 `/` 原始接口透传；完整接入多实例、配置向导、Web UI、[qingci-bot-ce.spec](qingci-bot-ce.spec) 打包清单与平台文档
+- **插件系统核心模块单元测试加固与文档同步（`#151`）**：
+  - 为 `manager_web.py`、`watcher.py`、`installer.py` 补齐高覆盖单元测试（覆盖率分别提升至 94% / 94% / 90%），并同步配置示例与插件开发文档
+
+### Changed
+
+- **跨平台与内置插件复用重构（`#154`，[base.py](bot/core/platforms/base.py) / [\_runtime.py](bot/plugin/builtin/_runtime.py) / [\_deps.py](api/routes/_deps.py) / [platforms.js](web/src/utils/platforms.js)）**：
+  - 收敛平台单一事实源与公共原语（`EXTRA_PLATFORM_NAMES`、`build_extra_platforms`、`_run_api_call_hooks`、`stable_hash_id`、`lru_put`、`guess_mime`、`decode_inline_or_file_media`），消除 `composition.py`、`bot.py`、`instances.py` 中的重复平台列表与手写 5×5 `PLATFORM_DEFAULT_OVERLAY` 矩阵，并顺带补齐 OneBot 12 `on_calling_api` 钩子能力
+  - 抽取 `BuiltinRuntimeMixin`（统一 `imagegen` / `voice` / `knowledge` / `reminder` / `memory` 工具绑定与事件发布）、`api/routes/_deps.py`（统一路由层 `get_bot_or_none` / `require_bot`）与 `web/src/utils/platforms.js`（统一 `Instances.vue` / `SetupWizard.vue` / `Settings.vue` 平台元数据）；25 个存量文件净减 342 行，测试覆盖率升至 `73.95%`
+- **CI / Release 打包稳定性优化（`#150`）**：
+  - GitHub Actions Release 与 CI 工作流改用官方 Electron 镜像并增加 `electron-builder` 重试机制，避免海外 runner 拉取镜像瞬断导致打包失败
+
+### Fixed
+
+- **修复插件静态页面 `RuntimeError: No response returned.`（`#153`，[server.py](api/server.py) / [PluginManager.vue](web/src/views/PluginManager.vue)）**：
+  - 将安全响应头中间件由 Starlette `BaseHTTPMiddleware` 替换为纯 ASGI `_SecurityHeadersMiddleware`，根治 `GZipMiddleware` 缓冲期间客户端取消/断连触发的异常；同时为 `tryOpenPluginFromQuery()` 增加同名插件去重并补齐 `drawerUrl` 末尾斜杠避免额外 `307` 重定向
+- **修复插件热重载与多页面挂载缺陷（`#151`）**：
+  - 修复 `manager_web.py` 多页面挂载顺序遮蔽子路径入口问题，以及 `watcher.py` 新增文件单次轮询被重复加入重载列表的问题
+
 ## \[1.25.0-beta1] - 2026-12-24（预发布：富媒体工具闭环、定时提醒插件、RAG 实用化与 Web UI 升级）
 
 第一个 `1.25.0` Beta 预发布版，汇聚了自 `1.24.0` 正式版以来合入的全部新特性、改进与修复（`#136`, `#145`, `#146`, `#147`, `#148`），升级无需修改现有配置文件。
