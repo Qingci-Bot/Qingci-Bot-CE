@@ -41,17 +41,20 @@ import asyncio
 import base64
 import json
 import logging
-import mimetypes
 import re
 import time
-from pathlib import Path
 from typing import Any
 
 import httpx
 from qingci_plugin_sdk.segments import Message
 
 from ...errors import AppError
-from .base import PlatformAdapter, PlatformNotConfigured, cancel_and_await
+from .base import (
+    PlatformAdapter,
+    PlatformNotConfigured,
+    cancel_and_await,
+    decode_inline_or_file_media,
+)
 
 logger = logging.getLogger("qingci-bot.platforms.telegram")
 
@@ -938,19 +941,14 @@ class TelegramAdapter(PlatformAdapter):
         f = str(file or "").strip()
         if f.startswith(("http://", "https://")):
             return "param", f, None
-        if f.startswith("base64://"):
-            payload = f[len("base64://") :]
-            content = base64.b64decode(payload)
-            return "upload", "", ("image.bin", content, "application/octet-stream")
-        if f.startswith("data:"):
-            header, _, payload = f.partition(",")
-            mime = header[len("data:") :].split(";")[0] or "application/octet-stream"
-            ext = mime.split("/")[-1] if "/" in mime else "bin"
-            return "upload", "", (f"image.{ext}", base64.b64decode(payload), mime)
-        p = Path(f)
-        if p.exists() and p.is_file():
-            mime = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-            return "upload", "", (p.name, p.read_bytes(), mime)
+        decoded = decode_inline_or_file_media(f, default_name="image.bin")
+        if decoded is not None:
+            content, name, mime = decoded
+            resolved_mime = mime or "application/octet-stream"
+            if f.startswith("data:"):
+                ext = resolved_mime.split("/")[-1] if "/" in resolved_mime else "bin"
+                name = f"image.{ext}"
+            return "upload", "", (name, content, resolved_mime)
         # 其余视为 Telegram file_id（params 传 file_id）
         return "param", f, None
 
@@ -993,18 +991,7 @@ class TelegramAdapter(PlatformAdapter):
 
     async def call_api(self, action: str, params: dict | None = None, timeout: float = 30) -> dict:
         """映射 OneBot action → Telegram 方法；其余透传为 Telegram 方法名"""
-        params = params or {}
-        # 平台接口调用钩子（on_calling_api）
-        for hook in list(self._api_call_hooks):
-            try:
-                modified = hook(action, dict(params))
-                if asyncio.iscoroutine(modified) or hasattr(modified, "__await__"):
-                    modified = await modified
-                if modified is not None:
-                    params = modified
-            except Exception:
-                logger.exception(f"平台接口调用钩子异常: {action}")
-                raise
+        params = await self._run_api_call_hooks(action, params)
         if action in ("send_private_msg", "send_group_msg"):
             key = "user_id" if action == "send_private_msg" else "group_id"
             chat_id = self._safe_int(params.get(key))

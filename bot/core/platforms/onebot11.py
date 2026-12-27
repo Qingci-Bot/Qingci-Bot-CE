@@ -189,17 +189,7 @@ class OneBotConnection(PlatformAdapter):
         单个钩子异常隔离（记录后继续下一个）；但钩子主动 raise（鉴权拒绝）
         会上抛，从而阻止该次 API 调用。
         """
-        for hook in list(self._api_call_hooks):
-            try:
-                modified = hook(action, dict(params))
-                if inspect.isawaitable(modified):
-                    modified = await modified
-                if modified is not None:
-                    params = modified
-            except Exception:
-                logger.exception(f"平台接口调用钩子异常: {action}")
-                raise
-        return params
+        return await self._run_api_call_hooks(action, params)
 
     async def _trigger_callbacks(self, callbacks: list[Callable], *args) -> None:
         """执行回调列表（异常隔离，支持 async/普通 callable）"""

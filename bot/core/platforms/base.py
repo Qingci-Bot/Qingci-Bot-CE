@@ -16,14 +16,22 @@
 """
 
 import asyncio
+import base64
+import hashlib
 import inspect
 import logging
+import mimetypes
+from collections import OrderedDict
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from ..events import EventContractError, validate_v12_event
 
 logger = logging.getLogger("qingci-bot.platforms")
+
+#: 除默认 OneBot 11（``onebot``）外的扩展平台注册名（单一事实源）
+EXTRA_PLATFORM_NAMES: tuple[str, ...] = ("onebot12", "telegram", "qq", "feishu")
 
 
 class PlatformNotConfigured(RuntimeError):
@@ -165,6 +173,25 @@ class PlatformAdapter:
                     await res
             except Exception:
                 logger.exception(f"平台状态回调异常: {self.name}")
+
+    async def _run_api_call_hooks(self, action: str, params: dict | None = None) -> dict:
+        """执行平台接口调用钩子（on_calling_api），返回最终 params。
+
+        钩子返回新 dict 时替换原参数；返回 None 保留原参数；主动 raise 会上抛
+        以阻止该次 API 调用。
+        """
+        resolved = dict(params or {})
+        for hook in list(self._api_call_hooks):
+            try:
+                modified = hook(action, dict(resolved))
+                if inspect.isawaitable(modified):
+                    modified = await modified
+                if modified is not None:
+                    resolved = modified
+            except Exception:
+                logger.exception("平台接口调用钩子异常: %s", action)
+                raise
+        return resolved
 
     async def notify_connected(self) -> None:
         await self._trigger(self._connect_handlers)
@@ -358,6 +385,80 @@ def make_platform(platform_cfg: Any) -> PlatformAdapter | None:
             max_retries=int(getattr(platform_cfg, "max_retries", 2) or 0),
         )
     logger.warning(f"未知的平台适配器: {name}")
+    return None
+
+
+def build_extra_platforms(
+    platforms_cfg: Any,
+    *,
+    factory: Callable[[Any], PlatformAdapter | None] | None = None,
+    log_registered: bool = False,
+) -> dict[str, PlatformAdapter]:
+    """按 ``EXTRA_PLATFORM_NAMES`` 创建所有已启用的扩展平台适配器。"""
+    creator = factory or make_platform
+    adapters: dict[str, PlatformAdapter] = {}
+    for attr in EXTRA_PLATFORM_NAMES:
+        cfg = getattr(platforms_cfg, attr, None)
+        if cfg is None or not getattr(cfg, "enabled", False):
+            continue
+        adapter = creator(cfg)
+        if adapter is not None:
+            adapters[adapter.name] = adapter
+            if log_registered:
+                logger.info(f"平台适配器已注册: {adapter.display_name} ({adapter.name})")
+    return adapters
+
+
+def stable_hash_id(prefix: str, raw_id: str) -> int:
+    """blake2b 带类型前缀的稳定 63 位正整数哈希（重启后保持不变）。"""
+    if not raw_id:
+        return 0
+    digest = hashlib.blake2b(f"{prefix}:{raw_id}".encode(), digest_size=8).digest()
+    return (int.from_bytes(digest, "big") & 0x7FFF_FFFF_FFFF_FFFF) or 1
+
+
+def lru_put(cache: OrderedDict[Any, Any], key: Any, value: Any, limit: int) -> None:
+    """写入有界 OrderedDict 并按 LRU 淘汰最旧条目。"""
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > limit:
+        cache.popitem(last=False)
+
+
+def guess_mime(data: bytes, fallback: str = "application/octet-stream") -> str:
+    """按文件魔数推断常见图片 / 音频 MIME 类型。"""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith(b"OggS"):
+        return "audio/ogg"
+    if data.startswith((b"ID3", b"\xff\xfb", b"\xff\xf3")):
+        return "audio/mpeg"
+    return fallback
+
+
+def decode_inline_or_file_media(
+    ref: str, *, default_name: str = ""
+) -> tuple[bytes, str, str] | None:
+    """解析 ``base64://``、``data:`` URI 或本地文件路径为 ``(bytes, filename, mime)``。
+
+    非内联且非本地存在文件时返回 ``None``，由调用方决定是否按 URL 下载、
+    当作平台 file_id 透传或抛出平台特定错误。
+    """
+    if ref.startswith("base64://"):
+        return base64.b64decode(ref[len("base64://") :]), default_name, ""
+    if ref.startswith("data:"):
+        header, _, payload = ref.partition(",")
+        mime = header[len("data:") :].split(";", 1)[0].strip()
+        return base64.b64decode(payload), default_name, mime
+    path = Path(ref)
+    if path.is_file():
+        return path.read_bytes(), path.name, mimetypes.guess_type(path.name)[0] or ""
     return None
 
 

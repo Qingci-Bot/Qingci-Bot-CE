@@ -9,57 +9,14 @@ import { ref, computed, onMounted } from 'vue';
 import AppSelect from '../components/form/AppSelect.vue';
 import { useAppStore } from '../stores/app';
 import { useToast } from '../composables/useToast';
+import {
+  PLATFORM_OPTIONS as platformOptions,
+  enabledAdapters,
+  platformLabel,
+} from '../utils/platforms';
 
 const store = useAppStore();
 const { showToast } = useToast();
-
-// 平台选项（与后端 SUPPORTED_PLATFORMS 保持一致）
-const platformOptions = [
-  {
-    value: 'onebot',
-    label: 'OneBot 11',
-    hint: '反向 WebSocket，对接 OneBot 11 协议端（如 LLBot / NapCat）',
-  },
-  {
-    value: 'onebot12',
-    label: 'OneBot 12',
-    hint: '原生反向 WebSocket，对接 OneBot 12 协议端（如 NapCat / Lagrange.OneBot）',
-  },
-  {
-    value: 'telegram',
-    label: 'Telegram',
-    hint: 'Bot API 长轮询（创建后在「系统设置」中填写 token）',
-  },
-  {
-    value: 'qq',
-    label: 'QQ 官方机器人',
-    hint: 'QQ 开放平台 Bot API v2（创建后在「系统设置」中填写 AppID / AppSecret）',
-  },
-  {
-    value: 'feishu',
-    label: '飞书 / Lark',
-    hint: '官方 WebSocket 长连接（创建后在「系统设置」中填写 App ID / App Secret）',
-  },
-];
-
-function platformLabel(value) {
-  const opt = platformOptions.find((o) => o.value === value);
-  return opt ? opt.label : value;
-}
-
-// 适配器摘要（后端 instance_adapters 返回）→ 标签列表
-const adapterLabels = [
-  { key: 'onebot', label: 'OneBot 11' },
-  { key: 'onebot12', label: 'OneBot 12' },
-  { key: 'telegram', label: 'Telegram' },
-  { key: 'qq', label: 'QQ 官方机器人' },
-  { key: 'feishu', label: '飞书 / Lark' },
-];
-
-function enabledAdapters(adapters) {
-  if (!adapters) return [];
-  return adapterLabels.filter((a) => adapters[a.key]);
-}
 
 // 字节数 → 人类可读
 function fmtBytes(n) {

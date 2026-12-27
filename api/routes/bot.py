@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.audit import record_audit
 from api.auth import require_auth
-from bot.core.bot import get_bot as _get_bot
+from api.routes._deps import get_bot_or_none as _get_bot_or_none
 
 logger = logging.getLogger("qingci-bot.api.bot")
 
@@ -44,13 +44,6 @@ async def _cleanup_after_timeout(bot) -> None:
         await asyncio.wait_for(bot.stop(), timeout=_STOP_TIMEOUT)
     except Exception:
         logger.exception("超时后兜底清理失败")
-
-
-def _get_bot_or_none():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        return None
 
 
 @router.get("/status")

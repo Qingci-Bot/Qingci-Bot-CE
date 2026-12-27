@@ -18,15 +18,16 @@ from collections.abc import Callable
 from typing import Any
 
 from ....core.tasks import spawn_background_task
-from ....llm.tools import ToolRegistry, add_reply_attachment, get_current_chat_context
+from ....llm.tools import add_reply_attachment, get_current_chat_context
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...rule import rate_limit
+from .._runtime import BuiltinRuntimeMixin
 
 logger = logging.getLogger("qingci-bot.plugin.imagegen")
 
 
-class ImageGenPlugin(PluginBase):
+class ImageGenPlugin(BuiltinRuntimeMixin, PluginBase):
     """AI 绘图插件（Matcher + Tool + Exports + EventBus）"""
 
     name = "imagegen"
@@ -54,73 +55,31 @@ class ImageGenPlugin(PluginBase):
         img_cfg = self._image_cfg()
         return bool(img_cfg is not None and getattr(img_cfg, "enabled", False))
 
-    def _resolve_tool_registry(self) -> ToolRegistry | None:
-        registry = self.tool_registry
-        if registry is None and self.bot is not None:
-            registry = getattr(self.bot, "tool_registry", None)
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        return registry
-
-    def _sync_runtime_bindings(self) -> None:
-        if self._is_active():
-            self._register_llm_tools()
-        else:
-            self._unregister_llm_tools()
-
     def _register_llm_tools(self) -> None:
-        registry = self._resolve_tool_registry()
-        if registry is None:
-            return
-        handler = self._tool_image_generate
-        try:
-            registry.register(
-                name="image_generate",
-                description=(
-                    "根据中文或英文画面描述生成图片。"
-                    "当用户明确要求画图、生成插画/海报/头像等图片时调用。"
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "prompt": {
-                            "type": "string",
-                            "description": "图片画面描述提示词",
-                        }
+        self._register_tool_specs(
+            [
+                (
+                    "image_generate",
+                    (
+                        "根据中文或英文画面描述生成图片。"
+                        "当用户明确要求画图、生成插画/海报/头像等图片时调用。"
+                    ),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "prompt": {
+                                "type": "string",
+                                "description": "图片画面描述提示词",
+                            }
+                        },
+                        "required": ["prompt"],
                     },
-                    "required": ["prompt"],
-                },
-                handler=handler,
-                replace=True,
-            )
-            self._registered_tools["image_generate"] = handler
-        except Exception:
-            logger.exception("注册绘图工具 image_generate 失败")
-
-    def _unregister_llm_tools(self) -> None:
-        if not self._registered_tools:
-            return
-        registry = self._resolve_tool_registry()
-        if registry is not None:
-            for tool_name, handler in list(self._registered_tools.items()):
-                try:
-                    registry.unregister(tool_name, handler=handler)
-                except TypeError:
-                    registry.unregister(tool_name)
-                except Exception:
-                    logger.debug(f"注销绘图工具 {tool_name} 失败", exc_info=True)
-        self._registered_tools.clear()
-
-    async def _publish(self, event_type: str, **data: Any) -> None:
-        bus = self.event_bus
-        if bus is None and self.bot is not None:
-            bus = getattr(self.bot, "event_bus", None)
-        if bus is None:
-            return
-        try:
-            await bus.publish(event_type, **data)
-        except Exception:
-            logger.debug(f"发布绘图事件 {event_type} 失败", exc_info=True)
+                    self._tool_image_generate,
+                )
+            ],
+            log=logger,
+            label="绘图",
+        )
 
     def get_status_summary(self) -> dict[str, Any]:
         """返回 AI 绘图运行摘要（零 DB 查询）"""

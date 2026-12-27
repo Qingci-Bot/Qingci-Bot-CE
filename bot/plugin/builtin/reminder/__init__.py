@@ -26,11 +26,12 @@ from pydantic import BaseModel, Field
 from qingci_plugin_sdk.segments import MessageSegment
 
 from ....core.tasks import spawn_background_task
-from ....llm.tools import ToolRegistry, get_current_chat_context
+from ....llm.tools import get_current_chat_context
 from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...permission import EVERYONE
 from ...subcommands import with_subcommands
+from .._runtime import BuiltinRuntimeMixin
 from .parser import ParsedSchedule, parse_reminder_time
 from .store import ReminderStore
 
@@ -67,7 +68,7 @@ def _format_reminder_line(row: dict[str, Any]) -> str:
     return f"#{row['id']} [{scope}] {when} — {row.get('content', '')}"
 
 
-class ReminderPlugin(PluginBase):
+class ReminderPlugin(BuiltinRuntimeMixin, PluginBase):
     """定时提醒插件（Matcher + Tool + Scheduler + WebUI + Exports + EventBus）"""
 
     name = "reminder"
@@ -104,32 +105,6 @@ class ReminderPlugin(PluginBase):
     def _is_active(self) -> bool:
         return bool(self.enabled and not self._runtime_disabled and self._settings.enabled)
 
-    def _resolve_tool_registry(self) -> ToolRegistry | None:
-        registry = self.tool_registry
-        if registry is None and self.bot is not None:
-            registry = getattr(self.bot, "tool_registry", None)
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        return registry
-
-    def _resolve_scheduler(self) -> Any:
-        if self.scheduler is not None:
-            return self.scheduler
-        if self.bot is not None:
-            return getattr(self.bot, "scheduler", None)
-        return None
-
-    async def _publish(self, event_type: str, **data: Any) -> None:
-        bus = self.event_bus
-        if bus is None and self.bot is not None:
-            bus = getattr(self.bot, "event_bus", None)
-        if bus is None:
-            return
-        try:
-            await bus.publish(event_type, **data)
-        except Exception:
-            logger.debug(f"发布提醒事件 {event_type} 失败", exc_info=True)
-
     def get_status_summary(self) -> dict[str, Any]:
         """返回定时提醒运行摘要（纯内存读取，零 DB 查询）"""
         return {
@@ -140,87 +115,56 @@ class ReminderPlugin(PluginBase):
 
     # ============ 工具与调度同步 ============
 
-    def _sync_runtime_bindings(self) -> None:
-        if self._is_active():
-            self._register_llm_tools()
-        else:
-            self._unregister_llm_tools()
-
     def _register_llm_tools(self) -> None:
-        registry = self._resolve_tool_registry()
-        if registry is None:
-            return
-        specs: list[tuple[str, str, dict[str, Any], Callable[..., Any]]] = [
-            (
-                "reminder_create",
+        self._register_tool_specs(
+            [
                 (
-                    "为当前对话用户创建定时提醒（支持一次性或周期性）。"
-                    "当用户说“10分钟后提醒我… / 明天下午3点叫我… / 每天早上8点半提醒我…”时调用。"
+                    "reminder_create",
+                    (
+                        "为当前对话用户创建定时提醒（支持一次性或周期性）。"
+                        "当用户说“10分钟后提醒我… / 明天下午3点叫我… / 每天早上8点半提醒我…”时调用。"
+                    ),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "when": {
+                                "type": "string",
+                                "description": "时间表达式，如 10分钟后、2026-12-25 09:00、明天下午3点半、每天 08:30、每周一 09:00",
+                            },
+                            "content": {
+                                "type": "string",
+                                "description": "到点需要提醒用户的具体内容",
+                            },
+                        },
+                        "required": ["when", "content"],
+                    },
+                    self._tool_reminder_create,
                 ),
-                {
-                    "type": "object",
-                    "properties": {
-                        "when": {
-                            "type": "string",
-                            "description": "时间表达式，如 10分钟后、2026-12-25 09:00、明天下午3点半、每天 08:30、每周一 09:00",
+                (
+                    "reminder_list",
+                    "列出当前对话用户待触发的所有定时提醒。",
+                    {"type": "object", "properties": {}},
+                    self._tool_reminder_list,
+                ),
+                (
+                    "reminder_cancel",
+                    "取消当前对话用户指定的待触发提醒（仅限本人创建）。",
+                    {
+                        "type": "object",
+                        "properties": {
+                            "reminder_id": {
+                                "type": "integer",
+                                "description": "要取消的提醒编号",
+                            }
                         },
-                        "content": {
-                            "type": "string",
-                            "description": "到点需要提醒用户的具体内容",
-                        },
+                        "required": ["reminder_id"],
                     },
-                    "required": ["when", "content"],
-                },
-                self._tool_reminder_create,
-            ),
-            (
-                "reminder_list",
-                "列出当前对话用户待触发的所有定时提醒。",
-                {"type": "object", "properties": {}},
-                self._tool_reminder_list,
-            ),
-            (
-                "reminder_cancel",
-                "取消当前对话用户指定的待触发提醒（仅限本人创建）。",
-                {
-                    "type": "object",
-                    "properties": {
-                        "reminder_id": {
-                            "type": "integer",
-                            "description": "要取消的提醒编号",
-                        }
-                    },
-                    "required": ["reminder_id"],
-                },
-                self._tool_reminder_cancel,
-            ),
-        ]
-        for tool_name, desc, params, handler in specs:
-            try:
-                registry.register(
-                    name=tool_name,
-                    description=desc,
-                    parameters=params,
-                    handler=handler,
-                    replace=True,
-                )
-                self._registered_tools[tool_name] = handler
-            except Exception:
-                logger.exception(f"注册提醒工具 {tool_name} 失败")
-
-    def _unregister_llm_tools(self) -> None:
-        if not self._registered_tools:
-            return
-        registry = self._resolve_tool_registry()
-        if registry is not None:
-            for tool_name, handler in list(self._registered_tools.items()):
-                try:
-                    registry.unregister(tool_name, handler=handler)
-                except TypeError:
-                    registry.unregister(tool_name)
-                except Exception:
-                    logger.debug(f"注销提醒工具 {tool_name} 失败", exc_info=True)
-        self._registered_tools.clear()
+                    self._tool_reminder_cancel,
+                ),
+            ],
+            log=logger,
+            label="提醒",
+        )
 
     def _schedule_row(self, row: dict[str, Any]) -> None:
         scheduler = self._resolve_scheduler()

@@ -24,7 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ....llm.tools import ToolRegistry, get_current_chat_context
+from ....llm.tools import get_current_chat_context
 from ....rag import ALL_NAMESPACES, DEFAULT_NAMESPACE, group_namespace, normalize_namespace
 from ....rag.extractors import (
     MAX_UPLOAD_BYTES,
@@ -37,6 +37,7 @@ from ...base import PluginBase
 from ...matcher import MatcherContext, on_command
 from ...permission import SUPERUSER
 from ...subcommands import with_subcommands
+from .._runtime import BuiltinRuntimeMixin
 
 logger = logging.getLogger("qingci-bot.plugin.knowledge")
 
@@ -71,7 +72,7 @@ def _parse_ns_prefix(rest: str, ctx: MatcherContext | None = None) -> tuple[str 
     return None, text
 
 
-class KnowledgePlugin(PluginBase):
+class KnowledgePlugin(BuiltinRuntimeMixin, PluginBase):
     """知识库管理插件（Matcher + Tool + WebUI + 上传导入 + 命名空间 + Exports + EventBus）"""
 
     name = "knowledge"
@@ -108,79 +109,37 @@ class KnowledgePlugin(PluginBase):
             return False
         return True
 
-    def _resolve_tool_registry(self) -> ToolRegistry | None:
-        registry = self.tool_registry
-        if registry is None and self.bot is not None:
-            registry = getattr(self.bot, "tool_registry", None)
-        if registry is None and self.llm is not None:
-            registry = getattr(self.llm, "tool_registry", None)
-        return registry
-
-    def _sync_runtime_bindings(self) -> None:
-        if self._is_active():
-            self._register_llm_tools()
-        else:
-            self._unregister_llm_tools()
-
     def _register_llm_tools(self) -> None:
-        registry = self._resolve_tool_registry()
-        if registry is None:
-            return
-        handler = self._tool_kb_search
-        try:
-            registry.register(
-                name="kb_search",
-                description=(
-                    "在本地知识库中按关键词或语义检索参考文档片段（自动限定当前会话命名空间）。"
-                    "当需要查阅项目/团队/专属知识或回答具体资料问题时调用。"
-                ),
-                parameters={
-                    "type": "object",
-                    "properties": {
-                        "query": {
-                            "type": "string",
-                            "description": "要检索的关键词或问题",
+        self._register_tool_specs(
+            [
+                (
+                    "kb_search",
+                    (
+                        "在本地知识库中按关键词或语义检索参考文档片段（自动限定当前会话命名空间）。"
+                        "当需要查阅项目/团队/专属知识或回答具体资料问题时调用。"
+                    ),
+                    {
+                        "type": "object",
+                        "properties": {
+                            "query": {
+                                "type": "string",
+                                "description": "要检索的关键词或问题",
+                            },
+                            "top_k": {
+                                "type": "integer",
+                                "description": "返回片段数量上限（1-10，默认 3）",
+                                "minimum": 1,
+                                "maximum": 10,
+                            },
                         },
-                        "top_k": {
-                            "type": "integer",
-                            "description": "返回片段数量上限（1-10，默认 3）",
-                            "minimum": 1,
-                            "maximum": 10,
-                        },
+                        "required": ["query"],
                     },
-                    "required": ["query"],
-                },
-                handler=handler,
-                replace=True,
-            )
-            self._registered_tools["kb_search"] = handler
-        except Exception:
-            logger.exception("注册知识库工具 kb_search 失败")
-
-    def _unregister_llm_tools(self) -> None:
-        if not self._registered_tools:
-            return
-        registry = self._resolve_tool_registry()
-        if registry is not None:
-            for tool_name, handler in list(self._registered_tools.items()):
-                try:
-                    registry.unregister(tool_name, handler=handler)
-                except TypeError:
-                    registry.unregister(tool_name)
-                except Exception:
-                    logger.debug(f"注销知识库工具 {tool_name} 失败", exc_info=True)
-        self._registered_tools.clear()
-
-    async def _publish(self, event_type: str, **data: Any) -> None:
-        bus = self.event_bus
-        if bus is None and self.bot is not None:
-            bus = getattr(self.bot, "event_bus", None)
-        if bus is None:
-            return
-        try:
-            await bus.publish(event_type, **data)
-        except Exception:
-            logger.debug(f"发布知识库事件 {event_type} 失败", exc_info=True)
+                    self._tool_kb_search,
+                )
+            ],
+            log=logger,
+            label="知识库",
+        )
 
     def get_status_summary(self) -> dict[str, Any]:
         """返回知识库运行摘要（零 DB 查询，仅读内存态）"""

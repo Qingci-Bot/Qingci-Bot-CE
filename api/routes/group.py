@@ -17,7 +17,8 @@ from pydantic import BaseModel
 
 from api.audit import record_audit
 from api.auth import require_auth
-from bot.core.bot import get_bot as _get_bot
+from api.routes._deps import get_bot_or_none as _get_bot_or_none
+from api.routes._deps import require_bot
 
 logger = logging.getLogger("qingci-bot.api.group")
 
@@ -27,19 +28,9 @@ router = APIRouter()
 _VALID_TRIGGER_MODES = ("always", "at", "keyword")
 
 
-def _get_bot_or_none():
-    try:
-        return _get_bot()
-    except RuntimeError:
-        return None
-
-
 def _require_bot():
-    """获取 Bot 实例，未初始化时返回 503"""
-    bot = _get_bot_or_none()
-    if bot is None or bot.db is None:
-        raise HTTPException(status_code=503, detail="Bot 未初始化")
-    return bot
+    """获取 Bot 实例，未初始化或 DB 未就绪时返回 503"""
+    return require_bot(detail="Bot 未初始化", require_db=True)
 
 
 class GroupConfigUpdate(BaseModel):

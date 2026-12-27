@@ -32,6 +32,7 @@ from pathlib import Path
 
 import yaml
 
+from .core.platforms.base import EXTRA_PLATFORM_NAMES
 from .paths import app_root, instances_dir
 
 INSTANCE_META = "instance.json"
@@ -49,55 +50,15 @@ RUNNING_LOCK = ".running.lock"
 _PORT_ALLOC_LOCK = threading.Lock()
 
 # 实例可绑定的主平台（创建实例时选定，驱动该实例默认启用的适配器）
-SUPPORTED_PLATFORMS = ("onebot", "onebot12", "telegram", "qq", "feishu")
+SUPPORTED_PLATFORMS = ("onebot", *EXTRA_PLATFORM_NAMES)
 
 # 平台 → 创建实例时对 config.yaml 应用的最小覆盖（仅设启用开关，其余走模板默认）
 PLATFORM_DEFAULT_OVERLAY: dict[str, dict] = {
-    "onebot": {
-        "onebot": {"enabled": True},
-        "platforms": {
-            "telegram": {"enabled": False},
-            "onebot12": {"enabled": False},
-            "qq": {"enabled": False},
-            "feishu": {"enabled": False},
-        },
-    },
-    "onebot12": {
-        "onebot": {"enabled": False},
-        "platforms": {
-            "telegram": {"enabled": False},
-            "onebot12": {"enabled": True},
-            "qq": {"enabled": False},
-            "feishu": {"enabled": False},
-        },
-    },
-    "telegram": {
-        "onebot": {"enabled": False},
-        "platforms": {
-            "telegram": {"enabled": True},
-            "onebot12": {"enabled": False},
-            "qq": {"enabled": False},
-            "feishu": {"enabled": False},
-        },
-    },
-    "qq": {
-        "onebot": {"enabled": False},
-        "platforms": {
-            "telegram": {"enabled": False},
-            "onebot12": {"enabled": False},
-            "qq": {"enabled": True},
-            "feishu": {"enabled": False},
-        },
-    },
-    "feishu": {
-        "onebot": {"enabled": False},
-        "platforms": {
-            "telegram": {"enabled": False},
-            "onebot12": {"enabled": False},
-            "qq": {"enabled": False},
-            "feishu": {"enabled": True},
-        },
-    },
+    target: {
+        "onebot": {"enabled": target == "onebot"},
+        "platforms": {name: {"enabled": target == name} for name in EXTRA_PLATFORM_NAMES},
+    }
+    for target in SUPPORTED_PLATFORMS
 }
 
 
@@ -251,13 +212,10 @@ def instance_adapters(name: str) -> dict[str, bool]:
     platforms = data.get("platforms") or {}
     if not isinstance(platforms, dict):
         platforms = {}
-    return {
-        "onebot": bool(onebot.get("enabled", True)),
-        "onebot12": bool((platforms.get("onebot12") or {}).get("enabled", False)),
-        "telegram": bool((platforms.get("telegram") or {}).get("enabled", False)),
-        "qq": bool((platforms.get("qq") or {}).get("enabled", False)),
-        "feishu": bool((platforms.get("feishu") or {}).get("enabled", False)),
-    }
+    result = {"onebot": bool(onebot.get("enabled", True))}
+    for name in EXTRA_PLATFORM_NAMES:
+        result[name] = bool((platforms.get(name) or {}).get("enabled", False))
+    return result
 
 
 def _next_free_port() -> int:
