@@ -86,6 +86,7 @@ const mergedPlugins = computed(() => {
 function tryOpenPluginFromQuery() {
   const targetName = route.query.open;
   if (typeof targetName !== 'string' || !targetName) return;
+  if (drawerOpen.value && drawerPlugin.value?.name === targetName) return;
   const plugin = mergedPlugins.value.find((p) => p.name === targetName);
   if (!plugin || !plugin.pages?.length) return;
   openDrawer(plugin, plugin.pages[0]);
@@ -97,7 +98,9 @@ watch(mergedPlugins, tryOpenPluginFromQuery);
 const drawerUrl = computed(() => {
   if (!drawerPlugin.value) return '';
   // 多页面插件优先使用后端返回的页面 URL；追加 cache-buster 强制 iframe 刷新
-  const base = drawerPage.value?.url || `/api/plugin-data/${drawerPlugin.value.name}/`;
+  // 补齐末尾斜杠，避免 Starlette StaticFiles 触发 307 重定向中止首次请求
+  const rawBase = drawerPage.value?.url || `/api/plugin-data/${drawerPlugin.value.name}/`;
+  const base = !rawBase.includes('?') && !rawBase.endsWith('/') ? `${rawBase}/` : rawBase;
   const sep = base.includes('?') ? '&' : '?';
   // 插件静态页面已鉴权：iframe 无法携带请求头，将 api_key 作为 token 传入
   const key = store.getApiKey();
